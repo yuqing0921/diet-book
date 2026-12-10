@@ -40,6 +40,7 @@ js/app.js             畫面與操作
 js/store.js           資料（localStorage）與統計
 js/gsync.js           Google 登入、試算表同步與還原
 js/foods.js           內建的食物熱量、飲料糖量估算值
+js/stores.js          店家與各店商品（新增頁的兩層選單）
 js/config.js          Google 用戶端 ID
 js/version.js         版本號
 sw.js                 離線快取

@@ -10,7 +10,8 @@ function normalize(d) {
     settings: { mlPerKg: 30, sugarLimit: 50, kcalTarget: 0, ...(d.settings || {}) },
     body: Array.isArray(d.body) ? d.body : [],     // [{date, height, weight}]，依日期排序
     foods: Array.isArray(d.foods) ? d.foods : [],  // [{id, date, meal, name, qty, kcal, note, ts}]
-    drinks: Array.isArray(d.drinks) ? d.drinks : [] // [{id, date, name, ml, sugar, kcal, hydrate, ts}]
+    drinks: Array.isArray(d.drinks) ? d.drinks : [], // [{id, date, name, ml, sugar, kcal, hydrate, ts}]
+    custom: Array.isArray(d.custom) ? d.custom : []  // 在某家店自己輸入過的品項 [{store, kind, name, kcal, ml, sugar}]
   };
 }
 function load() { try { return normalize(JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { return normalize(); } }
@@ -107,3 +108,10 @@ export function saveSettings(p) {
   save();
 }
 export const find = (kind, id) => (kind === 'food' ? db.foods : db.drinks).find((x) => x.id === id) || null;
+
+// 在某家店輸入過、內建清單沒有的品項：記下來，下次選這家店就會出現在商品選單裡
+export const customItems = (store, kind) => db.custom.filter((c) => c.store === store && c.kind === kind);
+export function rememberItem(item) {
+  db.custom = db.custom.filter((c) => !(c.store === item.store && c.kind === item.kind && c.name === item.name)).concat(item);
+  save(true);
+}
