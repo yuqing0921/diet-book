@@ -23,7 +23,13 @@
 
 ## 發新版
 
-改 `js/version.js` 的 `APP_VERSION` 和 `sw.js` 的 `VERSION`，然後 push。App 在背景抓齊新版後，畫面上方會出現「新版已經準備好」，點一下就換版。
+要改三個地方，然後 push：
+
+1. `js/version.js` 的 `APP_VERSION`
+2. `index.html` 裡所有的 `?v=`（樣式、import map、進入點）
+3. `sw.js` 的 `VERSION`
+
+App 在背景抓齊新版後，畫面上方會出現「新版已經準備好」，點一下就換版。
 
 ## 檔案
 

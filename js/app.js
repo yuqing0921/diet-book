@@ -413,6 +413,7 @@ G.onStatus(() => {
 });
 G.start();
 render();
+window.__dietbookBooted = true; // index.html 的啟動檢查看這個
 if (state.tab === 'home' && !S.bodyAt(S.today()) && !S.dates().length) go('body'); // 第一次開啟先填身高體重
 
 // ---------------- 離線快取與換版 ----------------
