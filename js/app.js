@@ -1,202 +1,419 @@
 // 畫面與操作。資料在 store.js，Google 同步在 gsync.js。
+// 四個分頁（今日、紀錄、身體、設定）加中間的新增鈕；新增是一整頁，單筆明細用從底部滑上來的面板。
 import * as S from './store.js';
 import * as G from './gsync.js';
 import { FOODS, DRINKS } from './foods.js';
 import { APP_VERSION } from './version.js';
 
 const $ = (id) => document.getElementById(id);
-const foodForm = $('foodForm'), drinkForm = $('drinkForm'), profileForm = $('profileForm');
-const curDate = () => $('dateInput').value || S.today();
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+const round1 = (n) => Math.round(n * 10) / 10;
+const pct = (v, max) => (max > 0 ? Math.max(0, Math.min(100, Math.round(v / max * 100))) : 0);
+const MEALS = ['早餐', '午餐', '晚餐', '點心', '宵夜'];
+const WD = ['日', '一', '二', '三', '四', '五', '六'];
+
+const state = { tab: 'home', date: S.today(), sheet: null, adding: null, updateReady: false };
+
+const ICONS = {
+  home: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',
+  history: '<path d="M5 20V11M12 20V4M19 20v-7"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  body: '<path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"/>',
+  settings: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/>',
+  prev: '<path d="M15 5l-7 7 7 7"/>', next: '<path d="M9 5l7 7-7 7"/>'
+};
+const ic = (name) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
 let toastTimer;
 function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
 }
-// 包一層：出錯時用提示訊息告訴使用者
 function attempt(fn, okMsg) {
   try { fn(); if (okMsg) toast(okMsg); return true; } catch (e) { toast(e.message || String(e)); return false; }
 }
 
-// ---------------- 當日總結與清單 ----------------
-const pct = (v, max) => (max > 0 ? Math.min(100, Math.round(v / max * 100)) : 0);
-function setBar(id, v, max, over) { const b = $(id); b.firstElementChild.style.width = pct(v, max) + '%'; b.classList.toggle('over', !!over); }
-function setBadge(id, text, cls) { const b = $(id); b.textContent = text; b.className = 'badge' + (cls ? ' ' + cls : ''); b.hidden = !text; }
-const round1 = (n) => Math.round(n * 10) / 10;
-
-function renderDay() {
-  const d = S.day(curDate()), s = d.summary;
-
-  $('kcalVal').textContent = s.kcal;
-  $('kcalSub').textContent = s.kcalTarget ? '/ ' + s.kcalTarget + ' kcal' : 'kcal';
-  setBar('kcalBar', s.kcal, s.kcalTarget, s.kcalTarget && s.kcal > s.kcalTarget);
-  if (s.kcalTarget) {
-    const left = s.kcalTarget - s.kcal;
-    setBadge('kcalBadge', left >= 0 ? '還可以吃 ' + left : '超過 ' + (-left), left >= 0 ? '' : 'bad');
-  } else setBadge('kcalBadge', '');
-
-  $('waterVal').textContent = s.water;
-  $('waterSub').textContent = '/ ' + s.waterTarget + ' ml';
-  setBar('waterBar', s.water, s.waterTarget);
-  setBadge('waterBadge', s.waterOk ? '達標' : '還差 ' + (s.waterTarget - s.water) + ' ml', s.waterOk ? '' : 'info');
-
-  $('sugarVal').textContent = s.sugar;
-  $('sugarSub').textContent = '/ ' + s.sugarLimit + ' g　飲料共 ' + s.drinkMl + ' ml';
-  setBar('sugarBar', s.sugar, s.sugarLimit, s.sugarOver);
-  setBadge('sugarBadge', s.sugarOver ? '超標 ' + round1(s.sugar - s.sugarLimit) + ' g' : '正常', s.sugarOver ? 'bad' : '');
-
-  list('drinkItems', 'drinkEmpty', d.drinks, 'drink', (x) => ({
-    title: x.name, num: x.ml + ' ml',
-    sub: [x.sugar ? '糖 ' + x.sugar + ' g' : '', x.kcal ? x.kcal + ' kcal' : '', x.hydrate ? '計入水分' : ''].filter(Boolean).join('・')
-  }));
-  list('foodItems', 'foodEmpty', d.foods, 'food', (x) => ({
-    title: x.name + (x.qty && x.qty !== 1 ? ' ×' + x.qty : ''), num: x.kcal + ' kcal', sub: [x.meal, x.note].filter(Boolean).join('・')
-  }));
+// ---------------- 日期 ----------------
+function shift(date, days) { const d = new Date(date + 'T12:00:00'); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); }
+function dateLabel(date) {
+  const d = new Date(date + 'T12:00:00');
+  return `${d.getMonth() + 1}月${d.getDate()}日 週${WD[d.getDay()]}`;
 }
-
-function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-
-function list(ulId, emptyId, items, kind, view) {
-  const ul = $(ulId); ul.textContent = '';
-  $(emptyId).hidden = items.length > 0;
-  items.forEach((it) => {
-    const v = view(it), li = el('li'), t = el('div', 't', v.title);
-    if (v.sub) t.appendChild(el('small', '', v.sub));
-    const del = el('button', '', '刪除'); del.type = 'button'; del.setAttribute('aria-label', '刪除 ' + v.title);
-    del.onclick = () => attempt(() => S.remove(kind, it.id), '已刪除');
-    li.append(t, el('span', 'n', v.num), del); ul.appendChild(li);
-  });
+function dateNote(date) {
+  const t = S.today();
+  return date === t ? '今天' : date === shift(t, -1) ? '昨天' : date === shift(t, 1) ? '明天' : date.slice(0, 4) + ' 年';
 }
+function defaultMeal() { const h = new Date().getHours(); return h < 10 ? '早餐' : h < 14 ? '午餐' : h < 17 ? '點心' : h < 21 ? '晚餐' : '宵夜'; }
 
-function renderHistory() {
-  const ul = $('history'); ul.textContent = '';
-  const days = S.dates().slice(0, 14);
-  $('historyEmpty').hidden = days.length > 0;
-  days.forEach((date) => {
-    const s = S.day(date).summary, li = el('li');
-    li.append(el('div', 't', date + '　' + s.kcal + ' kcal'),
-      el('span', 'badge' + (s.waterOk ? '' : ' info'), s.waterOk ? '水分達標' : '水分不足'),
-      el('span', 'badge' + (s.sugarOver ? ' bad' : ''), s.sugarOver ? '飲料超標' : '飲料正常'));
-    li.onclick = () => { $('dateInput').value = date; renderDay(); window.scrollTo({ top: 0 }); };
-    ul.appendChild(li);
-  });
-}
-
-// ---------------- 個人資料 ----------------
-function renderProfile() {
-  const b = S.bodyAt(S.today()), st = S.settings();
-  if (document.activeElement && profileForm.contains(document.activeElement)) return; // 正在輸入就不要蓋掉
-  profileForm.height.value = b ? b.height : ''; profileForm.weight.value = b ? b.weight : '';
-  profileForm.mlPerKg.value = st.mlPerKg; profileForm.sugarLimit.value = st.sugarLimit; profileForm.kcalTarget.value = st.kcalTarget || '';
-  if (b) { const v = S.bmi(b.height, b.weight); setBadge('profileBadge', 'BMI ' + v + ' ' + S.bmiStatus(v), 'info'); }
-  else { setBadge('profileBadge', '尚未設定', 'info'); $('profileBox').open = true; }
-  previewProfile();
-}
-function previewProfile() {
-  const h = +profileForm.height.value, w = +profileForm.weight.value, k = +profileForm.mlPerKg.value || 30;
-  const v = S.bmi(h, w);
-  $('profilePreview').textContent = v
-    ? 'BMI ' + v + '（' + S.bmiStatus(v) + '）・每日建議水量 ' + Math.round(w * k) + ' ml'
-    : '填身高體重後會算出 BMI 和每日建議水量。';
-}
-
-// ---------------- Google 同步 ----------------
-const STATUS_TEXT = { off: '未連線', idle: '已同步', pending: '等待同步', syncing: '同步中…', 'need-login': '需要重新登入', conflict: '需要你決定', error: '同步失敗' };
-
-function syncButton(label, cls, fn) {
-  const b = el('button', cls, label); b.type = 'button';
-  b.onclick = async () => { b.disabled = true; try { await fn(); } catch (e) { toast(e.message || String(e)); } finally { b.disabled = false; } };
-  return b;
-}
-function renderSync() {
-  const i = G.info(), box = $('syncActions');
-  setBadge('syncBadge', STATUS_TEXT[i.status] || i.status, i.status === 'idle' ? '' : i.status === 'error' || i.status === 'conflict' || i.status === 'need-login' ? 'warn' : 'info');
-  box.textContent = '';
-  const text = $('syncText'); text.textContent = '';
-
-  if (!i.connected) {
-    text.textContent = '用 Google 登入後，資料會自動同步到你自己雲端硬碟裡的「飲食紀錄 App 資料」試算表。App 只碰得到它自己建立的檔案。';
-    box.append(syncButton('連接 Google 試算表', '', async () => {
-      const r = await G.connect();
-      toast(r === 'new' ? '已連接，資料已上傳' : '試算表裡已經有資料，請選擇要用哪一邊');
-    }));
-  } else {
-    const last = i.lastSync ? '上次同步：' + new Date(i.lastSync).toLocaleString('zh-TW') : '還沒同步過';
-    text.append(i.status === 'conflict' ? '試算表和這支手機的資料不一樣，請選一邊保留。' : (i.error || last) + '　');
-    const a = el('a', '', '開啟試算表'); a.href = i.url; a.target = '_blank'; a.rel = 'noopener'; text.append(a);
-    if (i.status === 'conflict') {
-      box.append(syncButton('用試算表的資料（取代這支手機）', '', async () => { await G.restore(); renderAll(); toast('已從試算表還原'); }),
-                 syncButton('用這支手機的資料（覆蓋試算表）', 'plain', async () => { await G.syncNow(true); toast('已同步'); }));
-    } else {
-      box.append(syncButton(i.status === 'need-login' ? '重新登入並同步' : '立即同步', '', async () => { await G.syncNow(); toast('已同步'); }),
-                 syncButton('從試算表還原', 'plain', async () => { await G.restore(); renderAll(); toast('已從試算表還原'); }));
-    }
-    box.append(syncButton('中斷連線', 'risky', async () => { G.disconnect(); toast('已中斷，試算表會留在雲端硬碟'); }));
-  }
-
-  // 需要使用者處理時，在最上面放一條提醒
-  const bar = $('syncBar');
-  const msg = i.status === 'need-login' ? 'Google 登入過期了，點這裡重新登入並同步'
+// ---------------- 今日 ----------------
+function noticeBars() {
+  const i = G.info();
+  const sync = i.status === 'need-login' ? 'Google 登入過期了，點這裡重新登入並同步'
     : i.status === 'conflict' ? '試算表被另一台裝置更新過，點這裡選擇要保留哪一邊'
     : i.status === 'error' ? '同步失敗：' + i.error : '';
-  bar.textContent = msg; bar.hidden = !msg;
+  return (state.updateReady ? '<button class="notice" data-act="reload">新版已經準備好，點這裡重新載入</button>' : '')
+    + (sync ? `<button class="notice warn" data-act="sync-attention">${esc(sync)}</button>` : '');
 }
-$('syncBar').onclick = async () => {
-  if (G.info().status === 'need-login') { try { await G.syncNow(); toast('已同步'); } catch (e) { toast(e.message || String(e)); } }
-  else { $('syncBox').open = true; $('syncBox').scrollIntoView({ block: 'center' }); }
+
+function viewHome() {
+  const d = S.day(state.date), s = d.summary;
+  const left = s.kcalTarget - s.kcal;
+  const kcalTag = !s.kcalTarget ? '' : left >= 0 ? `<span class="tag">還可以吃 ${fmt(left)}</span>` : `<span class="tag over">超過 ${fmt(-left)}</span>`;
+  const cups = Array.from({ length: 8 }, (_, i) => {
+    const fill = Math.max(0, Math.min(1, s.water / s.waterTarget * 8 - i));
+    return `<div class="cup"><i style="height:${Math.round(fill * 100)}%"></i></div>`;
+  }).join('');
+
+  const meals = MEALS.map((m) => {
+    const items = d.foods.filter((f) => f.meal === m);
+    if (!items.length) return '';
+    const sum = items.reduce((a, f) => a + f.kcal, 0);
+    return `<div class="section-title"><span>${m}</span><span class="num">${fmt(sum)} kcal</span></div>
+      <section class="card flush">${items.map((f) => `
+        <button class="list-item" data-act="item" data-kind="food" data-id="${esc(f.id)}">
+          <span class="dot">${esc(f.name.slice(0, 1))}</span>
+          <span class="t">${esc(f.name)}${f.qty !== 1 ? ' ×' + f.qty : ''}${f.note ? `<small>${esc(f.note)}</small>` : ''}</span>
+          <span class="n num">${fmt(f.kcal)} <small>kcal</small></span>
+        </button>`).join('')}</section>`;
+  }).join('');
+  const other = d.foods.filter((f) => !MEALS.includes(f.meal));
+  const drinks = d.drinks.length ? `<div class="section-title"><span>喝的</span><span class="num">${fmt(d.drinks.reduce((a, x) => a + x.ml, 0))} ml</span></div>
+    <section class="card flush">${d.drinks.map((x) => `
+      <button class="list-item" data-act="item" data-kind="drink" data-id="${esc(x.id)}">
+        <span class="dot ${x.sugar > 0 ? 'over' : 'water'}">${x.sugar > 0 ? '糖' : '水'}</span>
+        <span class="t">${esc(x.name)}<small>${[x.sugar ? '糖 ' + x.sugar + ' g' : '', x.kcal ? x.kcal + ' kcal' : '', x.hydrate ? '計入水分' : ''].filter(Boolean).join('・') || '不計入水分'}</small></span>
+        <span class="n num">${fmt(x.ml)} <small>ml</small></span>
+      </button>`).join('')}</section>` : '';
+
+  return `
+  <div class="topbar">
+    <button class="icon-btn" data-act="day" data-v="-1" aria-label="前一天">${ic('prev')}</button>
+    <label class="datebtn"><div class="d">${dateLabel(state.date)}</div><div class="s">${dateNote(state.date)}</div>
+      <input type="date" id="datePick" value="${state.date}" aria-label="選擇日期"></label>
+    <button class="icon-btn" data-act="day" data-v="1" aria-label="後一天">${ic('next')}</button>
+  </div>
+  ${noticeBars()}
+  <section class="hero" aria-label="當日總結">
+    <div>
+      <div class="label">吃進的熱量</div>
+      <div class="line"><div class="big num">${fmt(s.kcal)} <small>${s.kcalTarget ? '/ ' + fmt(s.kcalTarget) + ' kcal' : 'kcal'}</small></div>${kcalTag}</div>
+    </div>
+    ${s.kcalTarget ? `<div class="bar ${s.kcal > s.kcalTarget ? 'over' : ''}"><i style="width:${pct(s.kcal, s.kcalTarget)}%"></i></div>` : ''}
+    <div class="hero-grid">
+      <div><div class="k"><span>水分</span><span class="tag">${s.waterOk ? '達標' : '還差 ' + fmt(s.waterTarget - s.water)}</span></div>
+        <div class="v num">${fmt(s.water)} <small>/ ${fmt(s.waterTarget)} ml</small></div>
+        <div class="bar water"><i style="width:${pct(s.water, s.waterTarget)}%"></i></div></div>
+      <div><div class="k"><span>飲料的糖</span><span class="tag ${s.sugarOver ? 'over' : ''}">${s.sugarOver ? '超標 ' + round1(s.sugar - s.sugarLimit) : '正常'}</span></div>
+        <div class="v num">${s.sugar} <small>/ ${s.sugarLimit} g</small></div>
+        <div class="bar ${s.sugarOver ? 'over' : ''}"><i style="width:${pct(s.sugar, s.sugarLimit)}%"></i></div></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>喝水</h2><span class="sub num">${pct(s.water, s.waterTarget)}%</span></div>
+    <div class="cups" aria-hidden="true">${cups}</div>
+    <div class="quick">
+      <button data-act="water" data-v="250">+250</button><button data-act="water" data-v="500">+500</button>
+      <button data-act="water" data-v="700">+700</button><button class="alt" data-act="add" data-v="drink">飲料</button>
+    </div>
+  </section>
+
+  ${meals}
+  ${other.length ? `<div class="section-title"><span>其他</span></div><section class="card flush">${other.map((f) => `
+    <button class="list-item" data-act="item" data-kind="food" data-id="${esc(f.id)}"><span class="dot">${esc(f.name.slice(0, 1))}</span><span class="t">${esc(f.name)}</span><span class="n num">${fmt(f.kcal)} <small>kcal</small></span></button>`).join('')}</section>` : ''}
+  ${d.foods.length ? '' : `<section class="card"><p class="empty">這天還沒有飲食紀錄</p><button class="btn" data-act="add" data-v="food">記一筆飲食</button></section>`}
+  ${drinks}`;
+}
+
+// ---------------- 紀錄 ----------------
+function viewHistory() {
+  const t = S.today();
+  const week = Array.from({ length: 7 }, (_, i) => shift(t, i - 6)).map((date) => ({ date, s: S.day(date).summary, has: S.dates().includes(date) }));
+  const logged = week.filter((w) => w.has);
+  const waterOk = logged.filter((w) => w.s.waterOk).length, over = logged.filter((w) => w.s.sugarOver).length;
+  const avg = logged.length ? Math.round(logged.reduce((a, w) => a + w.s.kcal, 0) / logged.length) : 0;
+  const days = S.dates();
+  return `
+  <div class="topbar"><h1>紀錄</h1></div>
+  <section class="card">
+    <div class="card-head"><h2>最近 7 天</h2><span class="sub">柱子是喝水量</span></div>
+    <div class="kpis">
+      <div><div class="v num">${waterOk}<small> / ${logged.length} 天</small></div><div class="k">水分達標</div></div>
+      <div><div class="v num">${over}<small> 天</small></div><div class="k">飲料超標</div></div>
+      <div><div class="v num">${fmt(avg)}</div><div class="k">平均 kcal</div></div>
+    </div>
+    <div class="week">${week.map((w) => `
+      <button class="col ${w.date === t ? 'today' : ''}" data-act="goto" data-v="${w.date}" aria-label="${dateLabel(w.date)}，喝水 ${w.s.water} ml${w.s.sugarOver ? '，飲料超標' : ''}">
+        <span class="mark ${w.s.sugarOver ? 'over' : ''}"></span>
+        <span class="track ${w.s.waterOk ? 'ok' : ''}"><i style="height:${pct(w.s.water, w.s.waterTarget)}%"></i></span>
+        <span class="wd">${WD[new Date(w.date + 'T12:00:00').getDay()]}</span>
+      </button>`).join('')}</div>
+    <div class="legend"><span style="--c:var(--accent)">水分達標</span><span style="--c:var(--water)">水分不足</span><span style="--c:var(--over)">飲料的糖超標</span></div>
+  </section>
+  <div class="section-title"><span>每天的紀錄</span><span>${days.length} 天</span></div>
+  <section class="card flush">${days.length ? days.slice(0, 60).map((date) => {
+    const s = S.day(date).summary;
+    return `<button class="list-item" data-act="goto" data-v="${date}">
+      <span class="t">${dateLabel(date)}<small class="num">${fmt(s.kcal)} kcal・水 ${fmt(s.water)} ml・糖 ${s.sugar} g</small></span>
+      <span class="tags"><span class="tag ${s.waterOk ? '' : 'water'}">${s.waterOk ? '水分達標' : '水分不足'}</span>${s.sugarOver ? '<span class="tag over">飲料超標</span>' : ''}</span>
+    </button>`;
+  }).join('') : '<p class="empty">開始記錄後，這裡會列出每天水分有沒有達標、飲料有沒有超標</p>'}</section>`;
+}
+
+// ---------------- 身體 ----------------
+function viewBody() {
+  const b = S.bodyAt(S.today()), st = S.settings(), log = S.bodyLog();
+  const v = b ? S.bmi(b.height, b.weight) : 0;
+  const pin = Math.max(0, Math.min(100, (v - 15) / 17 * 100));
+  let spark = '';
+  if (log.length >= 2) {
+    const pts = log.slice(-12), ws = pts.map((p) => p.weight), lo = Math.min(...ws), hi = Math.max(...ws), span = hi - lo || 1;
+    const xy = pts.map((p, i) => [10 + i * (300 / (pts.length - 1)), 58 - (p.weight - lo) / span * 46]);
+    spark = `<svg class="spark" viewBox="0 0 320 70" preserveAspectRatio="none" role="img" aria-label="體重變化，最近 ${pts.length} 筆，從 ${ws[0]} 到 ${ws[ws.length - 1]} 公斤">
+      <polyline points="${xy.map((p) => p.join(',')).join(' ')}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+      <circle cx="${xy[xy.length - 1][0]}" cy="${xy[xy.length - 1][1]}" r="5" fill="var(--accent)"/></svg>`;
+  }
+  return `
+  <div class="topbar"><h1>身體</h1></div>
+  ${b ? `<section class="card">
+    <div class="card-head"><h2>BMI</h2><span class="tag ${v >= 24 || v < 18.5 ? 'warn' : ''}">${S.bmiStatus(v)}</span></div>
+    <div class="bmi-num num">${v.toFixed(1)}</div>
+    <div class="scale"><span class="pin" style="left:${pin}%"></span>
+      <div class="segs"><i style="background:var(--water)"></i><i style="background:var(--accent)"></i><i style="background:#E5B64A"></i><i style="background:var(--over)"></i></div>
+      <div class="labs"><span>過輕</span><span>正常 18.5–24</span><span>過重</span><span>肥胖 27+</span></div></div>
+    <p class="hint num">身高 ${b.height} cm・體重 ${b.weight} kg</p>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>每日建議水量</h2><span class="sub num">${b.weight} kg × ${st.mlPerKg} ml</span></div>
+    <div class="bmi-num num">${fmt(Math.round(b.weight * st.mlPerKg))} <small style="font-size:16px;font-weight:500">ml</small></div>
+  </section>` : `<section class="card"><p class="empty">填身高和體重後，會算出 BMI 和每天建議喝多少水</p></section>`}
+  <section class="card">
+    <div class="card-head"><h2>${b ? '更新身高體重' : '填寫身高體重'}</h2><span class="sub">記在今天</span></div>
+    <form id="bodyForm" class="stack">
+      <div class="cols">
+        <label class="field">身高 cm<input name="height" type="number" inputmode="decimal" min="50" max="250" step="0.1" value="${b ? b.height : ''}" required></label>
+        <label class="field">體重 kg<input name="weight" type="number" inputmode="decimal" min="10" max="300" step="0.1" value="${b ? b.weight : ''}" required></label>
+      </div>
+      <button class="btn">儲存</button>
+    </form>
+  </section>
+  ${log.length ? `<div class="section-title"><span>體重紀錄</span><span>${log.length} 筆</span></div>
+  <section class="card">${spark}<div>${log.slice().reverse().slice(0, 30).map((p) => `
+    <div class="list-item"><span class="t">${dateLabel(p.date)}<small>${p.date.slice(0, 4)}</small></span>
+      <span class="n num">${p.weight} <small>kg・BMI ${S.bmi(p.height, p.weight).toFixed(1)}</small></span></div>`).join('')}</div></section>` : ''}`;
+}
+
+// ---------------- 設定 ----------------
+const STATUS_TEXT = { off: '未連線', idle: '已同步', pending: '等待同步', syncing: '同步中…', 'need-login': '需要重新登入', conflict: '需要你決定', error: '同步失敗' };
+
+function syncCard() {
+  const i = G.info();
+  const cls = i.status === 'idle' ? '' : ['error', 'conflict', 'need-login'].includes(i.status) ? 'warn' : 'water';
+  let body;
+  if (!i.connected) {
+    body = `<p class="hint">用 Google 登入後，資料會自動同步到你自己雲端硬碟裡的「飲食紀錄 App 資料」試算表。App 只碰得到它自己建立的檔案。</p>
+      <button class="btn" data-act="g-connect">連接 Google 試算表</button>`;
+  } else {
+    const last = i.lastSync ? '上次同步：' + new Date(i.lastSync).toLocaleString('zh-TW') : '還沒同步過';
+    body = `<p class="hint">${i.status === 'conflict' ? '試算表和這支手機的資料不一樣，請選一邊保留。' : esc(i.error || last)}
+        <a href="${esc(i.url)}" target="_blank" rel="noopener">開啟試算表</a></p>
+      ${i.status === 'conflict'
+        ? `<button class="btn" data-act="g-restore">用試算表的資料（取代這支手機）</button><button class="btn plain" data-act="g-force">用這支手機的資料（覆蓋試算表）</button>`
+        : `<button class="btn" data-act="g-sync">${i.status === 'need-login' ? '重新登入並同步' : '立即同步'}</button><button class="btn plain" data-act="g-restore">從試算表還原</button>`}
+      <button class="btn risky" data-act="g-disconnect">中斷連線</button>`;
+  }
+  return `<div class="card-head"><h2>Google 試算表同步</h2><span class="tag ${cls}">${STATUS_TEXT[i.status] || esc(i.status)}</span></div><div class="stack">${body}</div>`;
+}
+
+function viewSettings() {
+  const st = S.settings();
+  return `
+  <div class="topbar"><h1>設定</h1></div>
+  ${noticeBars()}
+  <section class="card">
+    <div class="card-head"><h2>每日目標</h2></div>
+    <form id="goalForm" class="stack">
+      <div class="cols">
+        <label class="field">每公斤體重喝水 ml<input name="mlPerKg" type="number" inputmode="numeric" min="20" max="50" value="${st.mlPerKg}"></label>
+        <label class="field">飲料糖上限 g<input name="sugarLimit" type="number" inputmode="numeric" min="1" value="${st.sugarLimit}"></label>
+      </div>
+      <label class="field">每日熱量目標 kcal（不填就只顯示吃了多少）<input name="kcalTarget" type="number" inputmode="numeric" min="0" value="${st.kcalTarget || ''}"></label>
+      <button class="btn">儲存目標</button>
+    </form>
+  </section>
+  <section class="card" id="syncCard">${syncCard()}</section>
+  <p class="foot">Diet Book ${esc(APP_VERSION)}<br>資料存在這支手機的瀏覽器裡；內建的熱量和糖量是估算值</p>`;
+}
+
+// ---------------- 分頁 ----------------
+const TABS = [['home', '今日'], ['history', '紀錄'], ['plus', ''], ['body', '身體'], ['settings', '設定']];
+const VIEWS = { home: viewHome, history: viewHistory, body: viewBody, settings: viewSettings };
+
+function renderTabbar() {
+  const alert = ['need-login', 'conflict', 'error'].includes(G.info().status);
+  $('tabbar').innerHTML = TABS.map(([id, label]) => id === 'plus'
+    ? `<button data-act="add" data-v="food" aria-label="新增紀錄"><span class="plus">${ic('plus')}</span></button>`
+    : `<button data-act="tab" data-v="${id}" ${state.tab === id ? 'aria-current="page"' : ''}>${ic(id)}<span>${label}</span>${id === 'settings' && alert ? '<span class="alert"></span>' : ''}</button>`).join('');
+}
+function render() {
+  $('app').innerHTML = state.adding ? viewAdd() : VIEWS[state.tab]();
+  $('tabbar').hidden = !!state.adding; // 新增是一整頁，底部換成「儲存」按鈕
+  renderTabbar();
+}
+function go(tab) { state.tab = tab; render(); window.scrollTo(0, 0); }
+
+// ---------------- 新增面板 ----------------
+function presetChips(mode, q) {
+  const src = mode === 'food' ? FOODS : DRINKS;
+  q = q.trim();
+  const names = Object.keys(src).filter((n) => !q || n.includes(q)).slice(0, 40);
+  return names.map((n) => `<button type="button" class="chipbtn" data-act="preset" data-v="${esc(n)}">${esc(n)}<small>${mode === 'food' ? src[n] + ' kcal' : src[n][0] + ' ml'}</small></button>`).join('');
+}
+
+function viewAdd() {
+  const a = state.adding, food = a.mode === 'food';
+  return `
+  <div class="topbar">
+    <button class="icon-btn" data-act="close-add" aria-label="返回">${ic('prev')}</button>
+    <div class="datebtn"><div class="d">新增紀錄</div><div class="s">${dateLabel(state.date)}・${dateNote(state.date)}</div></div>
+    <span style="width:40px"></span>
+  </div>
+  <div class="seg"><button data-act="add-mode" data-v="food" aria-pressed="${food}">飲食</button><button data-act="add-mode" data-v="drink" aria-pressed="${!food}">飲料 / 水</button></div>
+  <form id="addForm" class="addform" autocomplete="off">
+    ${food ? `<section class="card"><div class="card-head"><h2>哪一餐</h2></div>
+      <div class="pills">${MEALS.map((m) => `<button type="button" class="pill" data-act="meal" data-v="${m}" aria-pressed="${a.meal === m}">${m}</button>`).join('')}</div></section>` : ''}
+    <section class="card">
+      <label class="field">${food ? '吃了什麼' : '喝了什麼'}<input name="name" id="addName" placeholder="${food ? '輸入或從下面選，例：雞腿便當' : '輸入或從下面選，例：珍珠奶茶 半糖'}" required></label>
+      <div class="chips" id="presetChips">${presetChips(a.mode, '')}</div>
+    </section>
+    <section class="card">
+    ${food ? `<div class="cols">
+        <div class="field">份數<div class="stepper"><button type="button" data-act="qty" data-v="-0.5" aria-label="減少">−</button><output id="qtyOut">${a.qty}</output><button type="button" data-act="qty" data-v="0.5" aria-label="增加">＋</button></div></div>
+        <label class="field">熱量 kcal<input name="kcal" type="number" inputmode="numeric" min="0" placeholder="可自填"></label>
+      </div>
+      <label class="field">備註<input name="note" placeholder="選填"></label>`
+    : `<div class="cols three">
+        <label class="field">容量 ml<input name="ml" type="number" inputmode="numeric" min="1" required></label>
+        <label class="field">糖 g<input name="sugar" type="number" inputmode="decimal" min="0" step="0.1"></label>
+        <label class="field">熱量 kcal<input name="kcal" type="number" inputmode="numeric" min="0"></label>
+      </div>
+      <label class="switch">算進當天的水分（水、無糖茶、氣泡水）<input type="checkbox" name="hydrate"></label>`}
+    </section>
+    <div class="addbar"><button class="btn">儲存</button></div>
+  </form>`;
+}
+
+function sheetItem() {
+  const { kind, id } = state.sheet, x = S.find(kind, id);
+  if (!x) return '<p class="empty">找不到這筆紀錄</p>';
+  const rows = kind === 'food'
+    ? [['餐別', x.meal], ['份數', x.qty], ['熱量', fmt(x.kcal) + ' kcal'], ['備註', x.note || '—']]
+    : [['容量', fmt(x.ml) + ' ml'], ['糖', x.sugar + ' g'], ['熱量', fmt(x.kcal) + ' kcal'], ['計入水分', x.hydrate ? '是' : '否']];
+  return `<h2>${esc(x.name)}</h2>
+    <div>${rows.map(([k, v]) => `<div class="list-item" style="min-height:44px"><span class="t">${k}</span><span class="n num">${esc(v)}</span></div>`).join('')}</div>
+    <button class="btn risky" data-act="delete">刪除這筆</button><button class="btn plain" data-act="close-sheet">關閉</button>`;
+}
+
+function renderSheet() {
+  const box = $('sheet');
+  if (!state.sheet) { box.innerHTML = ''; document.body.style.overflow = ''; return; }
+  box.innerHTML = `<div class="sheet-wrap"><button class="scrim" data-act="close-sheet" aria-label="關閉"></button>
+    <div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${sheetItem()}</div></div>`;
+  document.body.style.overflow = 'hidden';
+}
+function openAdd(mode) { state.adding = { mode, meal: defaultMeal(), qty: 1, base: 0 }; render(); window.scrollTo(0, 0); }
+function closeAdd() { state.adding = null; render(); }
+function closeSheet() { state.sheet = null; renderSheet(); }
+
+function applyPreset(name) {
+  const f = $('addForm'), a = state.adding;
+  f.name.value = name;
+  if (a.mode === 'food') { a.base = FOODS[name] || 0; if (a.base) f.kcal.value = Math.round(a.base * a.qty); }
+  else {
+    const d = DRINKS[name]; if (!d) return;
+    f.ml.value = d[0]; f.sugar.value = d[1]; f.kcal.value = d[2];
+    f.hydrate.checked = d[1] === 0 && !/啤酒/.test(name);
+  }
+}
+
+// ---------------- Google 同步的按鈕 ----------------
+async function syncAct(btn, fn) {
+  btn.disabled = true;
+  try { await fn(); } catch (e) { toast(e.message || String(e)); } finally { btn.disabled = false; }
+}
+const SYNC_ACTS = {
+  'g-connect': async () => { const r = await G.connect(); toast(r === 'new' ? '已連接，資料已上傳' : '試算表裡已經有資料，請選擇要用哪一邊'); },
+  'g-sync': async () => { await G.syncNow(); toast('已同步'); },
+  'g-force': async () => { await G.syncNow(true); toast('已同步'); },
+  'g-restore': async () => { await G.restore(); render(); toast('已從試算表還原'); },
+  'g-disconnect': async () => { G.disconnect(); toast('已中斷，試算表會留在雲端硬碟'); }
 };
 
-// ---------------- 表單 ----------------
-function fillList(id, obj) { Object.keys(obj).forEach((k) => { const o = document.createElement('option'); o.value = k; $(id).appendChild(o); }); }
-fillList('foodList', FOODS); fillList('drinkList', DRINKS);
+// ---------------- 事件 ----------------
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const act = el.dataset.act, v = el.dataset.v;
+  if (act === 'tab') go(v);
+  else if (act === 'day') { state.date = shift(state.date, Number(v)); render(); }
+  else if (act === 'goto') { state.date = v; go('home'); }
+  else if (act === 'water') attempt(() => S.addDrink({ date: state.date, name: '水', ml: v, hydrate: true }), '水 +' + v + ' ml');
+  else if (act === 'add') openAdd(v);
+  else if (act === 'add-mode') { const a = state.adding; a.mode = v; a.qty = 1; a.base = 0; render(); }
+  else if (act === 'close-add') closeAdd();
+  else if (act === 'meal') { state.adding.meal = v; el.parentNode.querySelectorAll('.pill').forEach((p) => p.setAttribute('aria-pressed', String(p === el))); }
+  else if (act === 'preset') applyPreset(v);
+  else if (act === 'qty') {
+    const a = state.adding; a.qty = Math.max(0.5, round1(a.qty + Number(v))); $('qtyOut').textContent = a.qty;
+    if (a.base) $('addForm').kcal.value = Math.round(a.base * a.qty);
+  }
+  else if (act === 'item') { state.sheet = { type: 'item', kind: el.dataset.kind, id: el.dataset.id }; renderSheet(); }
+  else if (act === 'delete') { const s = state.sheet; closeSheet(); attempt(() => S.remove(s.kind, s.id), '已刪除'); }
+  else if (act === 'close-sheet') closeSheet();
+  else if (act === 'reload') location.reload();
+  else if (act === 'sync-attention') { if (G.info().status === 'need-login') syncAct(el, SYNC_ACTS['g-sync']); else go('settings'); }
+  else if (SYNC_ACTS[act]) { if (act === 'g-connect') G.preload(); syncAct(el, SYNC_ACTS[act]); }
+});
 
-function autoKcal() {
-  const base = FOODS[foodForm.name.value.trim()];
-  if (base) foodForm.kcal.value = Math.round(base * (+foodForm.qty.value || 1));
-}
-foodForm.name.addEventListener('input', autoKcal);
-foodForm.qty.addEventListener('input', autoKcal);
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'addName' && state.adding) {
+    const a = state.adding, name = e.target.value.trim();
+    $('presetChips').innerHTML = presetChips(a.mode, name);
+    if (a.mode === 'food') { a.base = FOODS[name] || 0; if (a.base) $('addForm').kcal.value = Math.round(a.base * a.qty); }
+    else if (DRINKS[name]) applyPreset(name);
+  }
+  if (e.target.name === 'sugar' && Number(e.target.value) > 0) $('addForm').hydrate.checked = false;
+});
+document.addEventListener('change', (e) => { if (e.target.id === 'datePick' && e.target.value) { state.date = e.target.value; render(); } });
 
-drinkForm.name.addEventListener('input', () => {
-  const d = DRINKS[drinkForm.name.value.trim()];
-  if (!d) return;
-  drinkForm.ml.value = d[0]; drinkForm.sugar.value = d[1]; drinkForm.kcal.value = d[2];
-  drinkForm.hydrate.checked = d[1] === 0 && !/啤酒/.test(drinkForm.name.value);
-});
-drinkForm.sugar.addEventListener('input', () => { if (+drinkForm.sugar.value > 0) drinkForm.hydrate.checked = false; });
-
-foodForm.addEventListener('submit', (e) => {
+document.addEventListener('submit', (e) => {
   e.preventDefault();
-  const ok = attempt(() => S.addFood({ date: curDate(), meal: foodForm.meal.value, name: foodForm.name.value, qty: foodForm.qty.value, kcal: foodForm.kcal.value, note: foodForm.note.value }), '已記錄');
-  if (ok) { const meal = foodForm.meal.value; foodForm.reset(); foodForm.meal.value = meal; }
+  const f = e.target;
+  if (f.id === 'addForm') {
+    const a = state.adding;
+    const ok = a.mode === 'food'
+      ? attempt(() => S.addFood({ date: state.date, meal: a.meal, name: f.name.value, qty: a.qty, kcal: f.kcal.value, note: f.note.value }), '已儲存')
+      : attempt(() => S.addDrink({ date: state.date, name: f.name.value, ml: f.ml.value, sugar: f.sugar.value, kcal: f.kcal.value, hydrate: f.hydrate.checked }), '已儲存');
+    if (ok) { state.adding = null; go('home'); }
+  } else if (f.id === 'bodyForm') {
+    attempt(() => S.saveBody({ height: f.height.value, weight: f.weight.value }, S.today()), '已儲存');
+  } else if (f.id === 'goalForm') {
+    attempt(() => S.saveSettings({ mlPerKg: f.mlPerKg.value, sugarLimit: f.sugarLimit.value, kcalTarget: f.kcalTarget.value }), '目標已儲存');
+  }
 });
-drinkForm.addEventListener('submit', (e) => {
-  e.preventDefault();
-  const ok = attempt(() => S.addDrink({ date: curDate(), name: drinkForm.name.value, ml: drinkForm.ml.value, sugar: drinkForm.sugar.value, kcal: drinkForm.kcal.value, hydrate: drinkForm.hydrate.checked }), '已記錄');
-  if (ok) drinkForm.reset();
-});
-document.querySelectorAll('[data-water]').forEach((b) => {
-  b.addEventListener('click', () => attempt(() => S.addDrink({ date: curDate(), name: '水', ml: b.dataset.water, hydrate: true }), '水 +' + b.dataset.water + ' ml'));
-});
-profileForm.addEventListener('input', previewProfile);
-profileForm.addEventListener('submit', (e) => {
-  e.preventDefault();
-  document.activeElement && document.activeElement.blur();
-  const ok = attempt(() => S.saveProfile({ height: profileForm.height.value, weight: profileForm.weight.value, mlPerKg: profileForm.mlPerKg.value,
-    sugarLimit: profileForm.sugarLimit.value, kcalTarget: profileForm.kcalTarget.value }, S.today()), '個人資料已儲存');
-  if (ok) $('profileBox').open = false;
-});
-$('dateInput').addEventListener('change', renderDay);
-$('syncBox').addEventListener('toggle', () => { if ($('syncBox').open) G.preload(); });
+document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (state.sheet) closeSheet(); else if (state.adding) closeAdd(); });
 
 // ---------------- 啟動 ----------------
-function renderAll() { renderDay(); renderHistory(); renderProfile(); }
-$('dateInput').value = S.today();
-$('versionText').textContent = '版本 ' + APP_VERSION + '・資料存在這支手機的瀏覽器裡';
-S.onChange(renderAll);
-G.onStatus(renderSync);
+S.onChange(() => { if (!state.adding) render(); });
+// 同步狀態變了：只更新同步那張卡和底部分頁，不重畫整頁，才不會打斷正在填的表單
+G.onStatus(() => {
+  renderTabbar();
+  const card = $('syncCard'); if (card) card.innerHTML = syncCard();
+  if (state.tab === 'home' && !state.adding) render();
+});
 G.start();
-renderAll(); renderSync();
+render();
+if (state.tab === 'home' && !S.bodyAt(S.today()) && !S.dates().length) go('body'); // 第一次開啟先填身高體重
 
 // ---------------- 離線快取與換版 ----------------
 // 新版的 service worker 在背景把檔案抓齊並接管後，這裡會收到 controllerchange，請使用者點一下重新載入。
@@ -206,6 +423,5 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('./sw.js').then((reg) => {
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
   }).catch(() => {});
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) $('updateBar').hidden = false; });
-  $('updateBar').onclick = () => location.reload();
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) { state.updateReady = true; if (!state.sheet && !state.adding) render(); } });
 }

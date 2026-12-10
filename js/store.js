@@ -92,3 +92,18 @@ export function dates() {
 }
 export const snapshot = () => JSON.parse(JSON.stringify(db));
 export function replaceAll(data, silent) { db = normalize(data); save(silent); }
+
+// 身高體重紀錄（每天一筆，同一天重存會覆蓋）與目標設定，分開存
+export const bodyLog = () => db.body.slice();
+export function saveBody(p, date) {
+  const h = num(p.height), w = num(p.weight);
+  if (!h || !w) throw new Error('請填身高和體重');
+  db.body = db.body.filter((b) => b.date !== date).concat({ date, height: h, weight: w }).sort((a, b) => (a.date < b.date ? -1 : 1));
+  save();
+}
+export function removeBody(date) { db.body = db.body.filter((b) => b.date !== date); save(); }
+export function saveSettings(p) {
+  db.settings = { mlPerKg: num(p.mlPerKg) || 30, sugarLimit: num(p.sugarLimit) || 50, kcalTarget: Math.round(num(p.kcalTarget)) };
+  save();
+}
+export const find = (kind, id) => (kind === 'food' ? db.foods : db.drinks).find((x) => x.id === id) || null;
