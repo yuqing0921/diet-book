@@ -21,6 +21,7 @@ const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   body: '<path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"/>',
   settings: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
   prev: '<path d="M15 5l-7 7 7 7"/>', next: '<path d="M9 5l7 7-7 7"/>'
 };
 const ic = (name) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -245,23 +246,31 @@ function viewSettings() {
   <section class="card">
     <div class="card-head"><h2>外觀</h2></div>
     <div class="seg three">${[['system', '跟隨系統'], ['light', '淺色'], ['dark', '深色']].map(([v, t]) => `<button data-act="theme" data-v="${v}" aria-pressed="${themeMode() === v}">${t}</button>`).join('')}</div>
+    <div class="seg three">${PALETTES.map(([v, t]) => `<button data-act="palette" data-v="${v}" aria-pressed="${paletteMode() === v}">${t}</button>`).join('')}</div>
   </section>
   <section class="card" id="syncCard">${syncCard()}</section>
   <p class="foot">Diet Book ${esc(APP_VERSION)}<br>資料存在這支手機的瀏覽器裡；內建的熱量和糖量是估算值</p>`;
 }
 
-// ---------------- 外觀（跟隨系統 / 淺色 / 深色） ----------------
-const THEME_KEY = 'dietbook.theme';
+// ---------------- 外觀：深淺（跟隨系統 / 淺色 / 深色）和色系（薄荷綠 / 暖橘 / 奶茶） ----------------
+const THEME_KEY = 'dietbook.theme', PALETTE_KEY = 'dietbook.palette';
+const PALETTES = [['mint', '薄荷綠'], ['warm', '暖橘'], ['latte', '奶茶']];
 function themeMode() { try { const t = localStorage.getItem(THEME_KEY); return t === 'light' || t === 'dark' ? t : 'system'; } catch (e) { return 'system'; } }
-function applyTheme(mode) {
-  try { if (mode === 'system') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, mode); } catch (e) { /* ignore */ }
-  if (mode === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = mode;
-  // 瀏覽器上方狀態列的顏色：跟隨系統時淺、深各一個，指定時兩個都設成同一色
-  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
-    const dark = mode === 'dark' || (mode === 'system' && /dark/.test(m.media));
-    m.content = dark ? '#0F1512' : '#F3F8F5';
-  });
+function paletteMode() { try { const p = localStorage.getItem(PALETTE_KEY); return p === 'warm' || p === 'latte' ? p : 'mint'; } catch (e) { return 'mint'; } }
+function store(key, value, def) { try { if (value === def) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch (e) { /* ignore */ } }
+function applyLook(theme = themeMode(), palette = paletteMode()) {
+  store(THEME_KEY, theme, 'system'); store(PALETTE_KEY, palette, 'mint');
+  const root = document.documentElement;
+  if (theme === 'system') delete root.dataset.theme; else root.dataset.theme = theme;
+  if (palette === 'mint') delete root.dataset.palette; else root.dataset.palette = palette;
+  syncBarColor();
 }
+// 瀏覽器上方狀態列的顏色跟著目前的底色走
+function syncBarColor() {
+  const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  if (bg) document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { m.content = bg; });
+}
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncBarColor);
 
 // ---------------- 分頁 ----------------
 const TABS = [['home', '今日'], ['history', '紀錄'], ['plus', ''], ['body', '身體'], ['settings', '設定']];
@@ -281,11 +290,18 @@ function render() {
 function go(tab) { state.tab = tab; render(); window.scrollTo(0, 0); }
 
 // ---------------- 新增面板 ----------------
-function presetChips(mode, q) {
+// 品項的下拉選單：打字時列出符合的內建品項；按輸入框右邊的箭頭可以展開整份清單
+function presetOptions(mode, q) {
   const src = mode === 'food' ? FOODS : DRINKS;
   q = q.trim();
-  const names = Object.keys(src).filter((n) => !q || n.includes(q)).slice(0, 40);
-  return names.map((n) => `<button type="button" class="chipbtn" data-act="preset" data-v="${esc(n)}">${esc(n)}<small>${mode === 'food' ? src[n] + ' kcal' : src[n][0] + ' ml'}</small></button>`).join('');
+  return Object.keys(src).filter((n) => !q || n.includes(q)).map((n) =>
+    `<button type="button" class="opt" role="option" data-act="preset" data-v="${esc(n)}"><span>${esc(n)}</span><small class="num">${mode === 'food' ? src[n] + ' kcal' : src[n][0] + ' ml'}</small></button>`).join('');
+}
+function showList(q, all) {
+  const box = $('presetList'), input = $('addName');
+  const html = (q.trim() || all) ? presetOptions(state.adding.mode, all ? '' : q) : '';
+  box.innerHTML = html; box.hidden = !html; box.scrollTop = 0;
+  input.setAttribute('aria-expanded', String(!!html));
 }
 
 function viewAdd() {
@@ -301,8 +317,12 @@ function viewAdd() {
     ${food ? `<section class="card"><div class="card-head"><h2>哪一餐</h2></div>
       <div class="pills">${MEALS.map((m) => `<button type="button" class="pill" data-act="meal" data-v="${m}" aria-pressed="${a.meal === m}">${m}</button>`).join('')}</div></section>` : ''}
     <section class="card">
-      <label class="field">${food ? '吃了什麼' : '喝了什麼'}<input name="name" id="addName" placeholder="${food ? '輸入或從下面選，例：雞腿便當' : '輸入或從下面選，例：珍珠奶茶 半糖'}" required></label>
-      <div class="chips" id="presetChips">${presetChips(a.mode, '')}</div>
+      <label class="field" for="addName">${food ? '吃了什麼' : '喝了什麼'}</label>
+      <div class="combo-in">
+        <input name="name" id="addName" role="combobox" aria-expanded="false" aria-controls="presetList" aria-autocomplete="list" placeholder="${food ? '例：雞腿便當' : '例：珍珠奶茶 半糖'}" required>
+        <button type="button" class="combo-btn" data-act="toggle-list" aria-label="從清單選">${ic('down')}</button>
+      </div>
+      <div class="droplist" id="presetList" role="listbox" hidden></div>
     </section>
     <section class="card">
     ${food ? `<div class="cols">
@@ -346,11 +366,12 @@ function closeSheet() { state.sheet = null; renderSheet(); }
 function applyPreset(name) {
   const f = $('addForm'), a = state.adding;
   f.name.value = name;
+  showList('', false);
   if (a.mode === 'food') { a.base = FOODS[name] || 0; if (a.base) f.kcal.value = Math.round(a.base * a.qty); }
   else {
     const d = DRINKS[name]; if (!d) return;
     f.ml.value = d[0]; f.sugar.value = d[1]; f.kcal.value = d[2];
-    f.hydrate.checked = d[1] === 0 && !/啤酒/.test(name);
+    f.hydrate.checked = d[1] === 0 && !/啤酒|鮮乳|拿鐵/.test(name); // 酒和奶類預設不算進水分，可以自己勾
   }
 }
 
@@ -369,6 +390,7 @@ const SYNC_ACTS = {
 
 // ---------------- 事件 ----------------
 document.addEventListener('click', (e) => {
+  if (state.adding && $('presetList') && !$('presetList').hidden && !e.target.closest('.combo-in, .droplist')) showList('', false);
   const el = e.target.closest('[data-act]'); if (!el) return;
   const act = el.dataset.act, v = el.dataset.v;
   if (act === 'tab') go(v);
@@ -380,6 +402,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'close-add') closeAdd();
   else if (act === 'meal') { state.adding.meal = v; el.parentNode.querySelectorAll('.pill').forEach((p) => p.setAttribute('aria-pressed', String(p === el))); }
   else if (act === 'preset') applyPreset(v);
+  else if (act === 'toggle-list') showList('', $('presetList').hidden);
   else if (act === 'qty') {
     const a = state.adding; a.qty = Math.max(0.5, round1(a.qty + Number(v))); $('qtyOut').textContent = a.qty;
     if (a.base) $('addForm').kcal.value = Math.round(a.base * a.qty);
@@ -387,7 +410,8 @@ document.addEventListener('click', (e) => {
   else if (act === 'item') { state.sheet = { type: 'item', kind: el.dataset.kind, id: el.dataset.id }; renderSheet(); }
   else if (act === 'delete') { const s = state.sheet; closeSheet(); attempt(() => S.remove(s.kind, s.id), '已刪除'); }
   else if (act === 'close-sheet') closeSheet();
-  else if (act === 'theme') { applyTheme(v); render(); }
+  else if (act === 'theme') { applyLook(v, paletteMode()); render(); }
+  else if (act === 'palette') { applyLook(themeMode(), v); render(); }
   else if (act === 'reload') location.reload();
   else if (act === 'sync-attention') { if (G.info().status === 'need-login') syncAct(el, SYNC_ACTS['g-sync']); else go('settings'); }
   else if (SYNC_ACTS[act]) { if (act === 'g-connect') G.preload(); syncAct(el, SYNC_ACTS[act]); }
@@ -396,9 +420,9 @@ document.addEventListener('click', (e) => {
 document.addEventListener('input', (e) => {
   if (e.target.id === 'addName' && state.adding) {
     const a = state.adding, name = e.target.value.trim();
-    $('presetChips').innerHTML = presetChips(a.mode, name);
+    showList(name, false);
     if (a.mode === 'food') { a.base = FOODS[name] || 0; if (a.base) $('addForm').kcal.value = Math.round(a.base * a.qty); }
-    else if (DRINKS[name]) applyPreset(name);
+    else if (DRINKS[name]) { applyPreset(name); }
   }
   if (e.target.name === 'sugar' && Number(e.target.value) > 0) $('addForm').hydrate.checked = false;
 });
@@ -429,7 +453,7 @@ G.onStatus(() => {
   const card = $('syncCard'); if (card) card.innerHTML = syncCard();
   if (state.tab === 'home' && !state.adding) render();
 });
-applyTheme(themeMode());
+applyLook();
 G.start();
 render();
 window.__dietbookBooted = true; // index.html 的啟動檢查看這個

@@ -31,6 +31,47 @@
   --warn: #EBC06B; --warn-soft: #3A2E14;
   color-scheme: dark;
 }
+/* ---- 色系：薄荷綠是預設（上面那組），暖橘和奶茶在這裡覆寫。每個色系都有淺色和深色兩組，深色那組要寫兩次（跟隨系統、指定深色）。 ---- */
+:root[data-palette="warm"] {
+  --bg: #FBF5EF; --card: #FFFFFF; --ink: #2A1D14; --muted: #7A685B; --line: #EFE2D6; --line-soft: #F6EDE4; --chip: #F6ECE2;
+  --accent: #E8792F; --accent-dark: #A44A12; --accent-soft: #FDE9D9; --on-accent: #FFFFFF;
+  --hero: #FFD9BC; --hero-ink: #4A2408; --hero-track: rgba(74, 36, 8, .14);
+  --over: #C6283C; --over-soft: #FBE3E6;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette="warm"]:not([data-theme="light"]) {
+    --bg: #17120E; --card: #221A14; --ink: #F3EAE2; --muted: #B3A396; --line: #33281F; --line-soft: #2A2019; --chip: #2C221A;
+    --accent: #F09550; --accent-dark: #FFC399; --accent-soft: #3F2814; --on-accent: #1B0F06;
+    --hero: #4A2C17; --hero-ink: #FFEBDD; --hero-track: rgba(255, 255, 255, .16);
+    --over: #F2808E; --over-soft: #45191F;
+  }
+}
+:root[data-palette="warm"][data-theme="dark"] {
+  --bg: #17120E; --card: #221A14; --ink: #F3EAE2; --muted: #B3A396; --line: #33281F; --line-soft: #2A2019; --chip: #2C221A;
+  --accent: #F09550; --accent-dark: #FFC399; --accent-soft: #3F2814; --on-accent: #1B0F06;
+  --hero: #4A2C17; --hero-ink: #FFEBDD; --hero-track: rgba(255, 255, 255, .16);
+  --over: #F2808E; --over-soft: #45191F;
+}
+:root[data-palette="latte"] {
+  --bg: #F7F2EC; --card: #FFFFFF; --ink: #2B221C; --muted: #76695E; --line: #E9DFD4; --line-soft: #F1E9E0; --chip: #F1E8DE;
+  --accent: #A9744A; --accent-dark: #6F4526; --accent-soft: #F1E2D3; --on-accent: #FFFFFF;
+  --hero: #E9D3BD; --hero-ink: #3E2714; --hero-track: rgba(62, 39, 20, .14);
+  --over: #C6283C; --over-soft: #FBE3E6;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette="latte"]:not([data-theme="light"]) {
+    --bg: #161310; --card: #201B17; --ink: #EFE7DF; --muted: #AFA295; --line: #302820; --line-soft: #27211B; --chip: #29221C;
+    --accent: #C99870; --accent-dark: #E8C7A6; --accent-soft: #3A2A1D; --on-accent: #1A120B;
+    --hero: #45321F; --hero-ink: #F7E9DB; --hero-track: rgba(255, 255, 255, .16);
+    --over: #F2808E; --over-soft: #45191F;
+  }
+}
+:root[data-palette="latte"][data-theme="dark"] {
+  --bg: #161310; --card: #201B17; --ink: #EFE7DF; --muted: #AFA295; --line: #302820; --line-soft: #27211B; --chip: #29221C;
+  --accent: #C99870; --accent-dark: #E8C7A6; --accent-soft: #3A2A1D; --on-accent: #1A120B;
+  --hero: #45321F; --hero-ink: #F7E9DB; --hero-track: rgba(255, 255, 255, .16);
+  --over: #F2808E; --over-soft: #45191F;
+}
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html { background: var(--bg); -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 'Noto Sans TC', -apple-system, 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif; }
@@ -168,9 +209,21 @@ a { color: var(--accent-dark); }
 .tabbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; width: 100%; max-width: 480px; height: calc(68px + var(--safe-b)); background: var(--card); border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 8px 10px var(--safe-b); z-index: 10; }
 .tabbar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 50px; border: 0; background: none; color: var(--muted); font-size: 11px; position: relative; }
 .tabbar button[aria-current="page"] { color: var(--accent-dark); font-weight: 700; }
-.tabbar .plus { width: 50px; height: 50px; border-radius: 17px; background: var(--accent); color: var(--on-accent); margin: 0 auto; }
+.tabbar .plus { width: 50px; height: 50px; border-radius: 17px; background: var(--accent); color: var(--on-accent); margin: 0 auto; display: flex; align-items: center; justify-content: center; }
+.tabbar .plus svg { width: 26px; height: 26px; stroke-width: 2.4; }
 .tabbar .alert { position: absolute; top: 4px; right: calc(50% - 16px); width: 8px; height: 8px; border-radius: 50%; background: var(--over); }
 svg.ic { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---- 品項輸入框加下拉選單 ---- */
+.field[for] { margin-bottom: -6px; }
+.combo-in { position: relative; }
+.combo-in input { height: 46px; width: 100%; padding: 0 48px 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--ink); font-size: 16px; }
+.combo-btn { position: absolute; right: 4px; top: 4px; width: 38px; height: 38px; border: 0; border-radius: 9px; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; }
+.droplist { border: 1px solid var(--line); border-radius: 12px; background: var(--bg); max-height: 236px; overflow-y: auto; overscroll-behavior: contain; }
+.droplist[hidden] { display: none; }
+.opt { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 46px; padding: 6px 12px; border: 0; border-bottom: 1px solid var(--line-soft); background: none; text-align: left; font-size: 15px; }
+.opt:last-child { border-bottom: 0; }
+.opt small { color: var(--muted); font-size: 13px; white-space: nowrap; }
 
 /* ---- 新增頁（整頁，底部固定一顆儲存按鈕） ---- */
 .addform { display: flex; flex-direction: column; gap: 14px; }
