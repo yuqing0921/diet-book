@@ -15,10 +15,10 @@
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <!-- 程式還沒載完之前先有底色和圖示，不要一片白 -->
 <style>html{background:#F3F8F5}@media(prefers-color-scheme:dark){html:not([data-theme="light"]){background:#0F1512}}html[data-theme="dark"]{background:#0F1512}.boot{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}.boot img{width:96px;height:96px;border-radius:21px}</style>
-<link rel="stylesheet" href="css/app.css?v=2026.12.10-12">
+<link rel="stylesheet" href="css/app.css?v=2026.12.10-13">
 <!-- 每個檔案的網址都帶版本號：剛發新版時，瀏覽器和 GitHub 的 CDN 才不會拿舊檔來配新的 index.html。
      發新版要改三個地方：這裡的 v=、js/version.js、sw.js 的 VERSION。 -->
-<script type="importmap">{"imports":{"./js/store.js":"./js/store.js?v=2026.12.10-12","./js/gsync.js":"./js/gsync.js?v=2026.12.10-12","./js/foods.js":"./js/foods.js?v=2026.12.10-12","./js/stores.js":"./js/stores.js?v=2026.12.10-12","./js/config.js":"./js/config.js?v=2026.12.10-12","./js/version.js":"./js/version.js?v=2026.12.10-12"}}</script>
+<script type="importmap">{"imports":{"./js/store.js":"./js/store.js?v=2026.12.10-13","./js/gsync.js":"./js/gsync.js?v=2026.12.10-13","./js/foods.js":"./js/foods.js?v=2026.12.10-13","./js/stores.js":"./js/stores.js?v=2026.12.10-13","./js/config.js":"./js/config.js?v=2026.12.10-13","./js/version.js":"./js/version.js?v=2026.12.10-13"}}</script>
 </head>
 <body>
 <div id="app"><div class="boot"><img src="icons/icon-192.png" alt="" width="96" height="96"></div></div>
@@ -26,7 +26,7 @@
 <div id="sheet"></div>
 <div id="toast" role="status"></div>
 <noscript>這個 App 需要開啟 JavaScript。</noscript>
-<script type="module" src="js/app.js?v=2026.12.10-12"></script>
+<script type="module" src="js/app.js?v=2026.12.10-13"></script>
 <script>
 /* 幾秒後還停在啟動畫面，多半是新舊版檔案混在一起（剛發布的前幾分鐘）。給一顆按鈕：清掉這個 App 的離線快取後重新抓一次。資料在 localStorage，不會受影響。 */
 setTimeout(function () {

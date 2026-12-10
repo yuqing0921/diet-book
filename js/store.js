@@ -116,11 +116,12 @@ export function rememberItem(item) {
   save(true);
 }
 
-// 修改一筆紀錄（日期不變）
+// 修改一筆紀錄（有給日期就一起改）
 export function update(kind, id, p) {
   const x = find(kind, id); if (!x) throw new Error('找不到這筆紀錄');
   const name = String(p.name || '').trim();
   if (!name) throw new Error('請填品項');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(p.date || '')) x.date = p.date;
   if (kind === 'food') Object.assign(x, { meal: p.meal || x.meal, name, qty: num(p.qty) || 1, kcal: Math.round(num(p.kcal)), note: String(p.note || '').trim() });
   else {
     if (!num(p.ml)) throw new Error('請填容量');

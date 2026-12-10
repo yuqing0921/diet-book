@@ -344,11 +344,12 @@ function viewAdd() {
   return `
   <div class="topbar">
     <button class="icon-btn" data-act="close-add" aria-label="返回">${ic('prev')}</button>
-    <div class="datebtn"><div class="d">${a.edit ? '修改紀錄' : '新增紀錄'}</div><div class="s">${dateLabel(state.date)}・${dateNote(state.date)}</div></div>
+    <div class="datebtn"><div class="d">${a.edit ? '修改紀錄' : '新增紀錄'}</div><div class="s">${a.edit ? '日期也可以改' : dateLabel(state.date) + '・' + dateNote(state.date)}</div></div>
     <span style="width:40px"></span>
   </div>
   ${a.edit ? '' : `<div class="seg"><button data-act="add-mode" data-v="food" aria-pressed="${food}">飲食</button><button data-act="add-mode" data-v="drink" aria-pressed="${!food}">飲料 / 水</button></div>`}
   <form id="addForm" class="addform" autocomplete="off">
+    ${a.edit ? `<section class="card"><label class="field">日期<input name="date" type="date" value="${esc(a.edit.date)}" max="2099-12-31" required></label></section>` : ''}
     <section class="card" ${a.edit ? 'hidden' : ''}>
       <label class="field">店家（可不選）<select id="storeSel" class="select">
         <option value="">不指定，直接輸入</option>
@@ -412,7 +413,7 @@ function openEdit(kind, id) {
   const x = S.find(kind, id); if (!x) return;
   const food = kind === 'food';
   state.sheet = null; renderSheet();
-  state.adding = { mode: food ? 'food' : 'drink', meal: x.meal || defaultMeal(), qty: food ? x.qty || 1 : 1, base: food ? x.kcal / (x.qty || 1) : 0, store: '', sweet: 1, item: null, edit: { kind, id } };
+  state.adding = { mode: food ? 'food' : 'drink', meal: x.meal || defaultMeal(), qty: food ? x.qty || 1 : 1, base: food ? x.kcal / (x.qty || 1) : 0, store: '', sweet: 1, item: null, edit: { kind, id, date: x.date } };
   render(); window.scrollTo(0, 0);
   const f = $('addForm');
   f.name.value = x.name; f.kcal.value = x.kcal || '';
@@ -545,10 +546,11 @@ document.addEventListener('submit', (e) => {
   if (f.id === 'addForm') {
     const a = state.adding, typed = f.name.value.trim();
     if (a.edit) {
+      const date = f.date.value || a.edit.date, moved = date !== a.edit.date;
       const done = attempt(() => S.update(a.edit.kind, a.edit.id, a.mode === 'food'
-        ? { meal: a.meal, name: typed, qty: a.qty, kcal: f.kcal.value, note: f.note.value }
-        : { name: typed, ml: f.ml.value, sugar: f.sugar.value, kcal: f.kcal.value, hydrate: f.hydrate.checked }), '已更新');
-      if (done) { state.adding = null; go('home'); }
+        ? { date, meal: a.meal, name: typed, qty: a.qty, kcal: f.kcal.value, note: f.note.value }
+        : { date, name: typed, ml: f.ml.value, sugar: f.sugar.value, kcal: f.kcal.value, hydrate: f.hydrate.checked }), moved ? '已更新，移到 ' + dateLabel(date) : '已更新');
+      if (done) { state.adding = null; if (moved) state.date = date; go('home'); } // 改了日期就跳到那一天，才看得到這筆
       return;
     }
     const sweetTag = a.item && a.item.adjustable ? ' ' + SWEETNESS.find((x) => x[1] === a.sweet)[0] : '';
