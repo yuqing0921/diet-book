@@ -10,8 +10,9 @@
   --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px);
   color-scheme: light;
 }
+/* 深色：跟著系統（除非在設定裡指定淺色），或在設定裡指定深色。兩段的值要一樣。 */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0F1512; --card: #18211C; --ink: #E9F1EC; --muted: #9AA9A1; --line: #27332D; --line-soft: #1F2A24; --chip: #212C26;
     --accent: #4CC08D; --accent-dark: #8FE0B8; --accent-soft: #1B3A2D; --on-accent: #0B1410;
     --hero: #1E4A39; --hero-ink: #E4F7EE; --hero-cell: rgba(255, 255, 255, .09); --hero-track: rgba(255, 255, 255, .16);
@@ -20,6 +21,15 @@
     --warn: #EBC06B; --warn-soft: #3A2E14;
     color-scheme: dark;
   }
+}
+:root[data-theme="dark"] {
+  --bg: #0F1512; --card: #18211C; --ink: #E9F1EC; --muted: #9AA9A1; --line: #27332D; --line-soft: #1F2A24; --chip: #212C26;
+  --accent: #4CC08D; --accent-dark: #8FE0B8; --accent-soft: #1B3A2D; --on-accent: #0B1410;
+  --hero: #1E4A39; --hero-ink: #E4F7EE; --hero-cell: rgba(255, 255, 255, .09); --hero-track: rgba(255, 255, 255, .16);
+  --water: #6CBDE8; --water-soft: #173140;
+  --over: #F08A76; --over-soft: #43201A;
+  --warn: #EBC06B; --warn-soft: #3A2E14;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html { background: var(--bg); -webkit-text-size-adjust: 100%; }
@@ -110,6 +120,7 @@ a { color: var(--accent-dark); }
 .cols.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .seg { display: grid; gap: 4px; background: var(--chip); border-radius: 14px; padding: 4px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .seg button { height: 38px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font-size: 14px; }
+.seg.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); font-weight: 700; }
 .pills { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .pill { height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font-size: 14px; padding: 0; }

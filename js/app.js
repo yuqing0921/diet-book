@@ -242,8 +242,25 @@ function viewSettings() {
       <button class="btn">儲存目標</button>
     </form>
   </section>
+  <section class="card">
+    <div class="card-head"><h2>外觀</h2></div>
+    <div class="seg three">${[['system', '跟隨系統'], ['light', '淺色'], ['dark', '深色']].map(([v, t]) => `<button data-act="theme" data-v="${v}" aria-pressed="${themeMode() === v}">${t}</button>`).join('')}</div>
+  </section>
   <section class="card" id="syncCard">${syncCard()}</section>
   <p class="foot">Diet Book ${esc(APP_VERSION)}<br>資料存在這支手機的瀏覽器裡；內建的熱量和糖量是估算值</p>`;
+}
+
+// ---------------- 外觀（跟隨系統 / 淺色 / 深色） ----------------
+const THEME_KEY = 'dietbook.theme';
+function themeMode() { try { const t = localStorage.getItem(THEME_KEY); return t === 'light' || t === 'dark' ? t : 'system'; } catch (e) { return 'system'; } }
+function applyTheme(mode) {
+  try { if (mode === 'system') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, mode); } catch (e) { /* ignore */ }
+  if (mode === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = mode;
+  // 瀏覽器上方狀態列的顏色：跟隨系統時淺、深各一個，指定時兩個都設成同一色
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+    const dark = mode === 'dark' || (mode === 'system' && /dark/.test(m.media));
+    m.content = dark ? '#0F1512' : '#F3F8F5';
+  });
 }
 
 // ---------------- 分頁 ----------------
@@ -370,6 +387,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'item') { state.sheet = { type: 'item', kind: el.dataset.kind, id: el.dataset.id }; renderSheet(); }
   else if (act === 'delete') { const s = state.sheet; closeSheet(); attempt(() => S.remove(s.kind, s.id), '已刪除'); }
   else if (act === 'close-sheet') closeSheet();
+  else if (act === 'theme') { applyTheme(v); render(); }
   else if (act === 'reload') location.reload();
   else if (act === 'sync-attention') { if (G.info().status === 'need-login') syncAct(el, SYNC_ACTS['g-sync']); else go('settings'); }
   else if (SYNC_ACTS[act]) { if (act === 'g-connect') G.preload(); syncAct(el, SYNC_ACTS[act]); }
@@ -411,6 +429,7 @@ G.onStatus(() => {
   const card = $('syncCard'); if (card) card.innerHTML = syncCard();
   if (state.tab === 'home' && !state.adding) render();
 });
+applyTheme(themeMode());
 G.start();
 render();
 window.__dietbookBooted = true; // index.html 的啟動檢查看這個
