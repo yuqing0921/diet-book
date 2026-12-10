@@ -141,6 +141,17 @@ button { cursor: pointer; }
 .foot { color: var(--muted); font-size: 12px; text-align: center; }
 a { color: var(--accent-dark); }
 
+/* ---- 往左滑露出修改、刪除 ---- */
+.swipe { position: relative; overflow: hidden; border-bottom: 1px solid var(--line-soft); }
+.swipe:last-child { border-bottom: 0; }
+.swipe .list-item { border-bottom: 0; }
+.swipe-content { position: relative; background: var(--card); transition: transform .2s; touch-action: pan-y; }
+.swipe.open .swipe-content { transform: translateX(-116px); }
+.swipe-actions { position: absolute; top: 6px; bottom: 6px; right: 0; display: flex; gap: 6px; }
+.swipe-actions button { width: 52px; border: 0; border-radius: 12px; background: var(--accent-soft); color: var(--accent-dark); display: flex; align-items: center; justify-content: center; }
+.swipe-actions button.del { background: var(--over-soft); color: var(--over); }
+.card[hidden] { display: none; }
+
 /* ---- 喝水 ---- */
 .cups { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
 .cup { aspect-ratio: 3 / 4; border-radius: 6px 6px 12px 12px; background: var(--water-soft); position: relative; overflow: hidden; }

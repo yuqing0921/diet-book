@@ -23,6 +23,8 @@ const ICONS = {
   body: '<path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"/>',
   settings: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/>',
   down: '<path d="M6 9l6 6 6-6"/>',
+  edit: '<path d="M4 20h4L18.5 9.5l-4-4L4 16v4zM13 7l4 4"/>',
+  trash: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v5M14 11v5"/>',
   prev: '<path d="M15 5l-7 7 7 7"/>', next: '<path d="M9 5l7 7-7 7"/>'
 };
 const ic = (name) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -58,6 +60,18 @@ function noticeBars() {
     + (sync ? `<button class="notice warn" data-act="sync-attention">${esc(sync)}</button>` : '');
 }
 
+// 一筆紀錄的列：往左滑會露出修改、刪除兩顆按鈕；直接點是看明細
+function row(kind, x, inner) {
+  const id = esc(x.id), nm = esc(x.name);
+  return `<div class="swipe">
+    <div class="swipe-actions">
+      <button data-act="edit" data-kind="${kind}" data-id="${id}" aria-label="修改 ${nm}">${ic('edit')}</button>
+      <button class="del" data-act="delete-item" data-kind="${kind}" data-id="${id}" aria-label="刪除 ${nm}">${ic('trash')}</button>
+    </div>
+    <button class="list-item swipe-content" data-act="item" data-kind="${kind}" data-id="${id}">${inner}</button>
+  </div>`;
+}
+
 function viewHome() {
   const d = S.day(state.date), s = d.summary;
   const left = s.kcalTarget - s.kcal;
@@ -67,26 +81,23 @@ function viewHome() {
     return `<div class="cup"><i style="height:${Math.round(fill * 100)}%"></i></div>`;
   }).join('');
 
+  const foodRow = (f) => row('food', f, `
+          <span class="dot">${esc(f.name.slice(0, 1))}</span>
+          <span class="t">${esc(f.name)}${f.qty !== 1 ? ' ×' + f.qty : ''}${f.note ? `<small>${esc(f.note)}</small>` : ''}</span>
+          <span class="n num">${fmt(f.kcal)} <small>kcal</small></span>`);
   const meals = MEALS.map((m) => {
     const items = d.foods.filter((f) => f.meal === m);
     if (!items.length) return '';
     const sum = items.reduce((a, f) => a + f.kcal, 0);
     return `<div class="section-title"><span>${m}</span><span class="num">${fmt(sum)} kcal</span></div>
-      <section class="card flush">${items.map((f) => `
-        <button class="list-item" data-act="item" data-kind="food" data-id="${esc(f.id)}">
-          <span class="dot">${esc(f.name.slice(0, 1))}</span>
-          <span class="t">${esc(f.name)}${f.qty !== 1 ? ' ×' + f.qty : ''}${f.note ? `<small>${esc(f.note)}</small>` : ''}</span>
-          <span class="n num">${fmt(f.kcal)} <small>kcal</small></span>
-        </button>`).join('')}</section>`;
+      <section class="card flush">${items.map(foodRow).join('')}</section>`;
   }).join('');
   const other = d.foods.filter((f) => !MEALS.includes(f.meal));
   const drinks = d.drinks.length ? `<div class="section-title"><span>喝的</span><span class="num">${fmt(d.drinks.reduce((a, x) => a + x.ml, 0))} ml</span></div>
-    <section class="card flush">${d.drinks.map((x) => `
-      <button class="list-item" data-act="item" data-kind="drink" data-id="${esc(x.id)}">
+    <section class="card flush">${d.drinks.map((x) => row('drink', x, `
         <span class="dot ${x.sugar > 0 ? 'over' : 'water'}">${x.sugar > 0 ? '糖' : '水'}</span>
         <span class="t">${esc(x.name)}<small>${[x.sugar ? '糖 ' + x.sugar + ' g' : '', x.kcal ? x.kcal + ' kcal' : '', x.hydrate ? '計入水分' : ''].filter(Boolean).join('・') || '不計入水分'}</small></span>
-        <span class="n num">${fmt(x.ml)} <small>ml</small></span>
-      </button>`).join('')}</section>` : '';
+        <span class="n num">${fmt(x.ml)} <small>ml</small></span>`)).join('')}</section>` : '';
 
   return `
   <div class="topbar">
@@ -122,10 +133,10 @@ function viewHome() {
   </section>
 
   ${meals}
-  ${other.length ? `<div class="section-title"><span>其他</span></div><section class="card flush">${other.map((f) => `
-    <button class="list-item" data-act="item" data-kind="food" data-id="${esc(f.id)}"><span class="dot">${esc(f.name.slice(0, 1))}</span><span class="t">${esc(f.name)}</span><span class="n num">${fmt(f.kcal)} <small>kcal</small></span></button>`).join('')}</section>` : ''}
+  ${other.length ? `<div class="section-title"><span>其他</span></div><section class="card flush">${other.map(foodRow).join('')}</section>` : ''}
   ${d.foods.length ? '' : `<section class="card"><p class="empty">這天還沒有飲食紀錄</p><button class="btn" data-act="add" data-v="food">記一筆飲食</button></section>`}
-  ${drinks}`;
+  ${drinks}
+  ${d.foods.length || d.drinks.length ? '<p class="foot">往左滑可以修改或刪除</p>' : ''}`;
 }
 
 // ---------------- 紀錄 ----------------
@@ -333,12 +344,12 @@ function viewAdd() {
   return `
   <div class="topbar">
     <button class="icon-btn" data-act="close-add" aria-label="返回">${ic('prev')}</button>
-    <div class="datebtn"><div class="d">新增紀錄</div><div class="s">${dateLabel(state.date)}・${dateNote(state.date)}</div></div>
+    <div class="datebtn"><div class="d">${a.edit ? '修改紀錄' : '新增紀錄'}</div><div class="s">${dateLabel(state.date)}・${dateNote(state.date)}</div></div>
     <span style="width:40px"></span>
   </div>
-  <div class="seg"><button data-act="add-mode" data-v="food" aria-pressed="${food}">飲食</button><button data-act="add-mode" data-v="drink" aria-pressed="${!food}">飲料 / 水</button></div>
+  ${a.edit ? '' : `<div class="seg"><button data-act="add-mode" data-v="food" aria-pressed="${food}">飲食</button><button data-act="add-mode" data-v="drink" aria-pressed="${!food}">飲料 / 水</button></div>`}
   <form id="addForm" class="addform" autocomplete="off">
-    <section class="card">
+    <section class="card" ${a.edit ? 'hidden' : ''}>
       <label class="field">店家（可不選）<select id="storeSel" class="select">
         <option value="">不指定，直接輸入</option>
         ${storesFor(a.mode).map((s) => `<option value="${esc(s.name)}" ${a.store === s.name ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
@@ -384,7 +395,7 @@ function sheetItem() {
     : [['容量', fmt(x.ml) + ' ml'], ['糖', x.sugar + ' g'], ['熱量', fmt(x.kcal) + ' kcal'], ['計入水分', x.hydrate ? '是' : '否']];
   return `<h2>${esc(x.name)}</h2>
     <div>${rows.map(([k, v]) => `<div class="list-item" style="min-height:44px"><span class="t">${k}</span><span class="n num">${esc(v)}</span></div>`).join('')}</div>
-    <button class="btn risky" data-act="delete">刪除這筆</button><button class="btn plain" data-act="close-sheet">關閉</button>`;
+    <button class="btn" data-act="edit" data-kind="${kind}" data-id="${esc(id)}">修改</button><button class="btn risky" data-act="delete">刪除這筆</button><button class="btn plain" data-act="close-sheet">關閉</button>`;
 }
 
 function renderSheet() {
@@ -396,6 +407,18 @@ function renderSheet() {
 }
 function openAdd(mode) { state.adding = { mode, meal: defaultMeal(), qty: 1, base: 0, store: '', sweet: 1, item: null }; render(); window.scrollTo(0, 0); }
 function closeAdd() { state.adding = null; render(); }
+// 修改：用同一頁，把原本的內容填進去
+function openEdit(kind, id) {
+  const x = S.find(kind, id); if (!x) return;
+  const food = kind === 'food';
+  state.sheet = null; renderSheet();
+  state.adding = { mode: food ? 'food' : 'drink', meal: x.meal || defaultMeal(), qty: food ? x.qty || 1 : 1, base: food ? x.kcal / (x.qty || 1) : 0, store: '', sweet: 1, item: null, edit: { kind, id } };
+  render(); window.scrollTo(0, 0);
+  const f = $('addForm');
+  f.name.value = x.name; f.kcal.value = x.kcal || '';
+  if (food) f.note.value = x.note || '';
+  else { f.ml.value = x.ml; f.sugar.value = x.sugar || ''; f.hydrate.checked = !!x.hydrate; }
+}
 function closeSheet() { state.sheet = null; renderSheet(); }
 
 function applyPreset(name) {
@@ -435,6 +458,7 @@ const SYNC_ACTS = {
 
 // ---------------- 事件 ----------------
 document.addEventListener('click', (e) => {
+  if (Date.now() - swipedAt < 350) { e.preventDefault(); return; } // 剛滑完的那一下不算點擊
   if (state.adding && $('presetList') && !$('presetList').hidden && !e.target.closest('.combo-in, .droplist')) showList('', false);
   const el = e.target.closest('[data-act]'); if (!el) return;
   const act = el.dataset.act, v = el.dataset.v;
@@ -453,7 +477,12 @@ document.addEventListener('click', (e) => {
     const a = state.adding; a.qty = Math.max(0.5, round1(a.qty + Number(v))); $('qtyOut').textContent = a.qty;
     if (a.base) $('addForm').kcal.value = Math.round(a.base * a.qty);
   }
-  else if (act === 'item') { state.sheet = { type: 'item', kind: el.dataset.kind, id: el.dataset.id }; renderSheet(); }
+  else if (act === 'item') {
+    if (el.parentNode.classList.contains('open')) { el.parentNode.classList.remove('open'); return; } // 滑開的時候點一下是收回去
+    state.sheet = { type: 'item', kind: el.dataset.kind, id: el.dataset.id }; renderSheet();
+  }
+  else if (act === 'edit') openEdit(el.dataset.kind, el.dataset.id);
+  else if (act === 'delete-item') attempt(() => S.remove(el.dataset.kind, el.dataset.id), '已刪除');
   else if (act === 'delete') { const s = state.sheet; closeSheet(); attempt(() => S.remove(s.kind, s.id), '已刪除'); }
   else if (act === 'close-sheet') closeSheet();
   else if (act === 'theme') { applyLook(v, paletteMode()); render(); }
@@ -463,12 +492,44 @@ document.addEventListener('click', (e) => {
   else if (SYNC_ACTS[act]) { if (act === 'g-connect') G.preload(); syncAct(el, SYNC_ACTS[act]); }
 });
 
+// ---------------- 往左滑：露出修改和刪除 ----------------
+const SWIPE_W = 116; // 兩顆按鈕的寬度，要跟 CSS 的 .swipe.open 一致
+let swipe = null, swipedAt = 0;
+function closeSwipes(except) { document.querySelectorAll('.swipe.open').forEach((s) => { if (s !== except) s.classList.remove('open'); }); }
+document.addEventListener('touchstart', (e) => {
+  const c = e.target.closest('.swipe-content');
+  if (!e.target.closest('.swipe-actions')) closeSwipes(c && c.parentNode);
+  if (!c) { swipe = null; return; }
+  const t = e.touches[0];
+  swipe = { el: c, x0: t.clientX, y0: t.clientY, base: c.parentNode.classList.contains('open') ? -SWIPE_W : 0, dx: 0, lock: null };
+}, { passive: true });
+document.addEventListener('touchmove', (e) => {
+  if (!swipe) return;
+  const t = e.touches[0], dx = t.clientX - swipe.x0, dy = t.clientY - swipe.y0;
+  if (swipe.lock === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) swipe.lock = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'; // 先判斷是左右滑還是上下捲
+  if (swipe.lock !== 'x') return;
+  swipe.dx = dx;
+  swipe.el.style.transition = 'none';
+  swipe.el.style.transform = `translateX(${Math.max(-SWIPE_W, Math.min(0, swipe.base + dx))}px)`;
+}, { passive: true });
+function endSwipe() {
+  if (!swipe) return;
+  if (swipe.lock === 'x') {
+    swipe.el.parentNode.classList.toggle('open', swipe.base + swipe.dx < -SWIPE_W / 2);
+    swipe.el.style.transition = ''; swipe.el.style.transform = '';
+    swipedAt = Date.now();
+  }
+  swipe = null;
+}
+document.addEventListener('touchend', endSwipe);
+document.addEventListener('touchcancel', endSwipe);
+
 document.addEventListener('input', (e) => {
   if (e.target.id === 'addName' && state.adding) {
     const a = state.adding, name = e.target.value.trim();
     showList(name, false);
     if (itemsNow()[name]) applyPreset(name);
-    else { a.base = 0; a.item = null; $('sweetBox').hidden = true; if ($('productSel')) $('productSel').value = ''; }
+    else if (!a.edit) { a.base = 0; a.item = null; $('sweetBox').hidden = true; if ($('productSel')) $('productSel').value = ''; }
   }
   if (e.target.name === 'sugar' && Number(e.target.value) > 0) $('addForm').hydrate.checked = false;
 });
@@ -483,6 +544,13 @@ document.addEventListener('submit', (e) => {
   const f = e.target;
   if (f.id === 'addForm') {
     const a = state.adding, typed = f.name.value.trim();
+    if (a.edit) {
+      const done = attempt(() => S.update(a.edit.kind, a.edit.id, a.mode === 'food'
+        ? { meal: a.meal, name: typed, qty: a.qty, kcal: f.kcal.value, note: f.note.value }
+        : { name: typed, ml: f.ml.value, sugar: f.sugar.value, kcal: f.kcal.value, hydrate: f.hydrate.checked }), '已更新');
+      if (done) { state.adding = null; go('home'); }
+      return;
+    }
     const sweetTag = a.item && a.item.adjustable ? ' ' + SWEETNESS.find((x) => x[1] === a.sweet)[0] : '';
     const name = (a.store && !typed.startsWith(a.store) ? a.store + ' ' : '') + typed + sweetTag;
     // 選了店家、打的是清單裡沒有的品項：記下來，下次這家店的商品選單就有
