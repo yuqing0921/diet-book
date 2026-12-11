@@ -11,7 +11,7 @@ function normalize(d) {
     body: Array.isArray(d.body) ? d.body : [],     // [{date, height, weight}]，依日期排序
     foods: Array.isArray(d.foods) ? d.foods : [],  // [{id, date, meal, name, qty, kcal, note, ts}]
     drinks: Array.isArray(d.drinks) ? d.drinks : [], // [{id, date, name, ml, sugar, kcal, hydrate, ts}]
-    custom: Array.isArray(d.custom) ? d.custom : []  // 在某家店自己輸入過的品項 [{store, kind, name, kcal, ml, sugar}]
+    custom: (Array.isArray(d.custom) ? d.custom : []).map((c) => (c.store === '麵食主義' ? { ...c, store: '麵食' } : c)) // 店家改過名字，舊的跟著改。 在某家店自己輸入過的品項 [{store, kind, name, kcal, ml, sugar}]
   };
 }
 function load() { try { return normalize(JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { return normalize(); } }

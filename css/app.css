@@ -182,7 +182,8 @@ a { color: var(--accent-dark); }
 .chipbtn small { color: var(--muted); margin-left: 4px; }
 .stepper { display: grid; grid-template-columns: 46px 1fr 46px; height: 46px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--bg); }
 .stepper button { border: 0; background: var(--chip); font-size: 20px; font-weight: 700; }
-.stepper output { display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700; color: var(--ink); }
+.stepper input { width: 100%; min-width: 0; height: 100%; border: 0; border-radius: 0; background: transparent; text-align: center; font-size: 16px; font-weight: 700; color: var(--ink); padding: 0; -moz-appearance: textfield; appearance: textfield; }
+.stepper input::-webkit-outer-spin-button, .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; font-size: 14px; }
 .switch input { appearance: none; -webkit-appearance: none; width: 50px; height: 30px; border-radius: 99px; background: var(--line); position: relative; flex-shrink: 0; margin: 0; transition: background .2s; }
 .switch input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .2s; }

@@ -382,7 +382,7 @@ function viewAdd() {
     </section>
     <section class="card">
     ${food ? `<div class="cols">
-        <div class="field">份數<div class="stepper"><button type="button" data-act="qty" data-v="-0.5" aria-label="減少">−</button><output id="qtyOut">${a.qty}</output><button type="button" data-act="qty" data-v="0.5" aria-label="增加">＋</button></div></div>
+        <div class="field">份數（或顆數）<div class="stepper"><button type="button" data-act="qty" data-v="-1" aria-label="減少">−</button><input id="qtyIn" type="number" inputmode="decimal" min="0.1" step="any" value="${a.qty}" aria-label="份數"><button type="button" data-act="qty" data-v="1" aria-label="增加">＋</button></div></div>
         <label class="field">熱量 kcal<input name="kcal" type="number" inputmode="numeric" min="0" placeholder="可自填"></label>
       </div>
       <label class="field">備註<input name="note" placeholder="選填"></label>`
@@ -489,7 +489,8 @@ document.addEventListener('click', (e) => {
   else if (act === 'preset') applyPreset(v);
   else if (act === 'toggle-list') showList('', $('presetList').hidden);
   else if (act === 'qty') {
-    const a = state.adding; a.qty = Math.max(0.5, round1(a.qty + Number(v))); $('qtyOut').textContent = a.qty;
+    // 加減鈕一次 1 份；1 份再減是半份。要其他數字（例如 1.5 份、12 顆）直接在中間輸入。
+    const a = state.adding; a.qty = Number(v) > 0 ? (a.qty < 1 ? 1 : round1(a.qty + 1)) : (a.qty <= 1 ? 0.5 : round1(a.qty - 1)); $('qtyIn').value = a.qty;
     if (a.base) $('addForm').kcal.value = Math.round(a.base * a.qty);
   }
   else if (act === 'item') {
@@ -547,6 +548,7 @@ document.addEventListener('input', (e) => {
     else if (!a.edit) { a.base = 0; a.item = null; $('sweetBox').hidden = true; $('sizeBox').hidden = true; if ($('productSel')) $('productSel').value = ''; }
   }
   if (e.target.name === 'sugar' && Number(e.target.value) > 0) $('addForm').hydrate.checked = false;
+  if (e.target.id === 'qtyIn' && state.adding) { const a = state.adding; a.qty = Number(e.target.value) > 0 ? Number(e.target.value) : 1; if (a.base) $('addForm').kcal.value = Math.round(a.base * a.qty); }
 });
 document.addEventListener('change', (e) => {
   if (e.target.id === 'datePick' && e.target.value) { state.date = e.target.value; render(); }
