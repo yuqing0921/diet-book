@@ -227,8 +227,9 @@ svg.ic { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-wid
 
 /* ---- 店家、商品的選單 ---- */
 .select { height: 46px; width: 100%; min-width: 0; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--ink); font-size: 16px; }
-#sweetBox { display: flex; flex-direction: column; gap: 4px; }
-#sweetBox[hidden] { display: none; }
+#sweetBox, #sizeBox { display: flex; flex-direction: column; gap: 4px; }
+#sweetBox[hidden], #sizeBox[hidden] { display: none; }
+#sizeBox .pills { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 /* ---- 品項輸入框加下拉選單 ---- */
 .field[for] { margin-bottom: -6px; }

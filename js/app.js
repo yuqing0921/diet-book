@@ -306,24 +306,32 @@ function go(tab) { state.tab = tab; render(); window.scrollTo(0, 0); }
 const storesFor = (mode) => STORES.filter((s) => (mode === 'food' ? s.foods : s.drinks));
 // 目前可選的品項：選了店家就是那家店的商品（內建 + 自己記過的），沒選就是一般清單。
 // 回傳 { 品名: { kcal } } 或 { 品名: { ml, sugar, base, adjustable } }（adjustable：甜度可調，熱量 = base + 糖 × 4）
+// 飲料一律整理成 { sizes: [{ label, ml, kcal, sugar }], adjustable }：sizes 是各杯型全糖時的數字，adjustable 表示甜度可調
 function itemsNow() {
   const a = state.adding, food = a.mode === 'food', out = {};
+  const one = (ml, sugar, kcal) => ({ sizes: [{ label: '', ml, kcal, sugar }], adjustable: false });
   const st = STORES.find((s) => s.name === a.store);
   if (!st) {
     if (food) Object.keys(FOODS).forEach((n) => { out[n] = { kcal: FOODS[n] }; });
-    else Object.keys(DRINKS).forEach((n) => { const d = DRINKS[n]; out[n] = { ml: d[0], sugar: d[1], base: d[2] - d[1] * 4, adjustable: false, kcal: d[2] }; });
+    else Object.keys(DRINKS).forEach((n) => { const d = DRINKS[n]; out[n] = one(d[0], d[1], d[2]); });
     return out;
   }
   if (food) Object.keys(st.foods || {}).forEach((n) => { out[n] = { kcal: st.foods[n] }; });
   else Object.keys(st.drinks || {}).forEach((n) => {
     const d = st.drinks[n];
-    if (st.sweet) out[n] = { ml: d[0], sugar: d[1], base: d[2], adjustable: !(st.fixed || []).includes(n), kcal: d[2] + d[1] * 4 };
-    else out[n] = { ml: d[0], sugar: d[1], base: d[2] - d[1] * 4, adjustable: false, kcal: d[2] };
+    if (d.fixed) { out[n] = one(d.fixed[0], d.fixed[1], d.fixed[2]); return; }
+    const sizes = ['M', 'L'].filter((k) => d[k]).map((k) => ({ label: k, ml: (st.sizes || {})[k] || 700, kcal: Math.round(d[k][0]), sugar: Math.round(d[k][1] * 10) / 10 }));
+    out[n] = { sizes, adjustable: !!st.sweet && !(st.fixed || []).includes(n) };
   });
-  S.customItems(st.name, a.mode).forEach((c) => { out[c.name] = food ? { kcal: c.kcal } : { ml: c.ml, sugar: c.sugar, base: c.kcal - c.sugar * 4, adjustable: false, kcal: c.kcal }; });
+  S.customItems(st.name, a.mode).forEach((c) => { out[c.name] = food ? { kcal: c.kcal } : one(c.ml, c.sugar, c.kcal); });
   return out;
 }
-const itemHint = (it, food) => (food ? it.kcal + ' kcal' : it.adjustable ? '全糖 ' + it.kcal + ' kcal' : it.ml + ' ml・' + it.kcal + ' kcal');
+const pickSize = (it, label) => it.sizes.find((z) => z.label === label) || it.sizes[it.sizes.length - 1]; // 沒指定就拿最大杯
+function itemHint(it, food) {
+  if (food) return it.kcal + ' kcal';
+  const z = pickSize(it);
+  return (z.label ? z.label + ' ' : z.ml + ' ml・') + (it.adjustable ? '全糖 ' : '') + z.kcal + ' kcal';
+}
 
 // 品項的下拉選單：打字時列出符合的品項；按輸入框右邊的箭頭可以展開整份清單
 function presetOptions(mode, q) {
@@ -359,6 +367,7 @@ function viewAdd() {
         <option value="">選擇商品，或在下面自己輸入</option>
         ${Object.keys(itemsNow()).map((n) => `<option value="${esc(n)}">${esc(n)}　${itemHint(itemsNow()[n], food)}</option>`).join('')}
       </select></label>` : ''}
+      <div id="sizeBox" hidden></div>
       <div id="sweetBox" hidden><div class="field">甜度</div><div class="pills">${SWEETNESS.map(([t, f]) => `<button type="button" class="pill" data-act="sweet" data-v="${f}" aria-pressed="${a.sweet === f}">${t}</button>`).join('')}</div></div>
     </section>
     ${food ? `<section class="card"><div class="card-head"><h2>哪一餐</h2></div>
@@ -406,7 +415,7 @@ function renderSheet() {
     <div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${sheetItem()}</div></div>`;
   document.body.style.overflow = 'hidden';
 }
-function openAdd(mode) { state.adding = { mode, meal: defaultMeal(), qty: 1, base: 0, store: '', sweet: 1, item: null }; render(); window.scrollTo(0, 0); }
+function openAdd(mode) { state.adding = { mode, meal: defaultMeal(), qty: 1, base: 0, store: '', sweet: 1, size: '', item: null }; render(); window.scrollTo(0, 0); }
 function closeAdd() { state.adding = null; render(); }
 // 修改：用同一頁，把原本的內容填進去
 function openEdit(kind, id) {
@@ -428,20 +437,24 @@ function applyPreset(name) {
   showList('', false);
   const sel = $('productSel'); if (sel) sel.value = it ? name : '';
   a.item = it || null;
+  const sizeBox = $('sizeBox'), multi = !!(it && it.sizes && it.sizes.length > 1);
   $('sweetBox').hidden = !(it && it.adjustable);
+  sizeBox.hidden = !multi;
   if (!it) return;
-  if (a.mode === 'food') { a.base = it.kcal; f.kcal.value = Math.round(a.base * a.qty); }
-  else {
-    f.ml.value = it.ml; fillDrink();
-  }
+  if (a.mode === 'food') { a.base = it.kcal; f.kcal.value = Math.round(a.base * a.qty); return; }
+  a.size = pickSize(it, a.size).label;
+  if (multi) sizeBox.innerHTML = `<div class="field">杯型</div><div class="pills">${it.sizes.map((z) => `<button type="button" class="pill" data-act="size" data-v="${z.label}" aria-pressed="${z.label === a.size}">${z.label}　${z.ml} ml</button>`).join('')}</div>`;
+  fillDrink();
 }
-// 飲料的糖和熱量：甜度可調的品項依選的甜度算
+// 飲料的容量、糖和熱量：依選的杯型和甜度算。少掉的糖每公克扣 4 大卡。
 function fillDrink() {
   const f = $('addForm'), a = state.adding, it = a.item; if (!it) return;
-  const sugar = it.adjustable ? Math.round(it.sugar * a.sweet) : it.sugar;
-  f.sugar.value = sugar; f.kcal.value = Math.round(it.base + sugar * 4);
+  const z = pickSize(it, a.size);
+  const sugar = it.adjustable ? Math.round(z.sugar * a.sweet) : z.sugar;
+  const kcal = Math.max(0, Math.round(z.kcal - (z.sugar - sugar) * 4));
+  f.ml.value = z.ml; f.sugar.value = sugar; f.kcal.value = kcal;
   // 無糖的純茶、水預設算進水分；有糖、有奶、有料或酒類不算，可以自己勾
-  f.hydrate.checked = sugar === 0 && it.base <= 10 && !/啤酒|鮮乳|拿鐵|豆漿/.test(f.name.value);
+  f.hydrate.checked = sugar === 0 && kcal <= 15 && !/啤酒|鮮乳|拿鐵|豆漿/.test(f.name.value);
 }
 
 // ---------------- Google 同步的按鈕 ----------------
@@ -469,6 +482,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'water') attempt(() => S.addDrink({ date: state.date, name: '水', ml: v, hydrate: true }), '水 +' + v + ' ml');
   else if (act === 'add') openAdd(v);
   else if (act === 'add-mode') { const a = state.adding; a.mode = v; a.qty = 1; a.base = 0; a.item = null; if (!storesFor(v).some((s) => s.name === a.store)) a.store = ''; render(); }
+  else if (act === 'size') { state.adding.size = v; el.parentNode.querySelectorAll('.pill').forEach((p) => p.setAttribute('aria-pressed', String(p === el))); fillDrink(); }
   else if (act === 'sweet') { state.adding.sweet = Number(v); el.parentNode.querySelectorAll('.pill').forEach((p) => p.setAttribute('aria-pressed', String(p === el))); fillDrink(); }
   else if (act === 'close-add') closeAdd();
   else if (act === 'meal') { state.adding.meal = v; el.parentNode.querySelectorAll('.pill').forEach((p) => p.setAttribute('aria-pressed', String(p === el))); }
@@ -530,7 +544,7 @@ document.addEventListener('input', (e) => {
     const a = state.adding, name = e.target.value.trim();
     showList(name, false);
     if (itemsNow()[name]) applyPreset(name);
-    else if (!a.edit) { a.base = 0; a.item = null; $('sweetBox').hidden = true; if ($('productSel')) $('productSel').value = ''; }
+    else if (!a.edit) { a.base = 0; a.item = null; $('sweetBox').hidden = true; $('sizeBox').hidden = true; if ($('productSel')) $('productSel').value = ''; }
   }
   if (e.target.name === 'sugar' && Number(e.target.value) > 0) $('addForm').hydrate.checked = false;
 });
@@ -553,8 +567,9 @@ document.addEventListener('submit', (e) => {
       if (done) { state.adding = null; if (moved) state.date = date; go('home'); } // 改了日期就跳到那一天，才看得到這筆
       return;
     }
+    const sizeTag = a.item && a.item.sizes && a.item.sizes.length > 1 ? ' ' + a.size : '';
     const sweetTag = a.item && a.item.adjustable ? ' ' + SWEETNESS.find((x) => x[1] === a.sweet)[0] : '';
-    const name = (a.store && !typed.startsWith(a.store) ? a.store + ' ' : '') + typed + sweetTag;
+    const name = (a.store && !typed.startsWith(a.store) ? a.store + ' ' : '') + typed + sizeTag + sweetTag;
     // 選了店家、打的是清單裡沒有的品項：記下來，下次這家店的商品選單就有
     if (a.store && typed && !itemsNow()[typed]) {
       S.rememberItem(a.mode === 'food'
