@@ -146,6 +146,8 @@ function buildTables() {
     settings: [
       ['最後同步時間戳', now], ['最後同步裝置', st.deviceId], ['最後同步時間', new Date(now).toLocaleString('zh-TW')],
       ['每公斤喝水ml', db.settings.mlPerKg], ['飲料糖上限g', db.settings.sugarLimit], ['每日熱量目標kcal', db.settings.kcalTarget || ''], ['每杯水ml', db.settings.waterUnit || 400],
+      ['性別', db.settings.sex === 'm' ? '男' : db.settings.sex === 'f' ? '女' : ''], ['出生年', db.settings.birthYear || ''], ['活動量係數', db.settings.activity || 1.375],
+      ['熱量目標方向', { lose: '減重', keep: '維持', gain: '增重' }[db.settings.goal] || '維持'],
       ['App 版本', APP_VERSION]
     ]
   };
@@ -158,7 +160,7 @@ async function readTabs(ranges) {
 }
 
 async function remoteMeta() {
-  const [rows] = await readTabs(['設定!A1:B10']);
+  const [rows] = await readTabs(['設定!A1:B30']);
   const m = {};
   rows.forEach(([k, v]) => { m[k] = v; });
   return { stamp: Number(m['最後同步時間戳']) || 0, device: m['最後同步裝置'] || '', map: m };
@@ -194,7 +196,9 @@ async function pull() {
   const ts = (v) => Date.parse(v) || 0;
   S.replaceAll({
     custom: S.snapshot().custom, // 自己記的店家品項只存在手機上，還原時保留
-    settings: { mlPerKg: Number(meta.map['每公斤喝水ml']) || 30, sugarLimit: Number(meta.map['飲料糖上限g']) || 50, kcalTarget: Number(meta.map['每日熱量目標kcal']) || 0, waterUnit: Number(meta.map['每杯水ml']) || 400 },
+    settings: { mlPerKg: Number(meta.map['每公斤喝水ml']) || 30, sugarLimit: Number(meta.map['飲料糖上限g']) || 50, kcalTarget: Number(meta.map['每日熱量目標kcal']) || 0, waterUnit: Number(meta.map['每杯水ml']) || 400,
+      sex: meta.map['性別'] === '男' ? 'm' : meta.map['性別'] === '女' ? 'f' : '', birthYear: Number(meta.map['出生年']) || 0, activity: Number(meta.map['活動量係數']) || 1.375,
+      goal: { 減重: 'lose', 維持: 'keep', 增重: 'gain' }[meta.map['熱量目標方向']] || 'keep' },
     body: body.filter((r) => r[0] && r[2]).map((r) => ({ date: str(r[0]).slice(0, 10), height: Number(r[1]) || 0, weight: Number(r[2]) || 0 })),
     foods: foods.filter((r) => r[0] && r[2]).map((r, i) => ({ date: str(r[0]).slice(0, 10), meal: str(r[1]), name: str(r[2]), qty: Number(r[3]) || 1, kcal: Number(r[4]) || 0, note: str(r[5]), id: str(r[6]) || 'f' + i, ts: ts(r[7]) })),
     drinks: drinks.filter((r) => r[0] && r[2]).map((r, i) => ({ date: str(r[0]).slice(0, 10), name: str(r[1]), ml: Number(r[2]) || 0, sugar: Number(r[3]) || 0, kcal: Number(r[4]) || 0, hydrate: r[5] === '是', id: str(r[6]) || 'd' + i, ts: ts(r[7]) }))

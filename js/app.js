@@ -109,7 +109,7 @@ function viewHome() {
   ${noticeBars()}
   <section class="hero" aria-label="當日總結">
     <div>
-      <div class="label">吃進的熱量</div>
+      <div class="label">吃進的熱量${s.kcalAuto ? '（目標是建議值）' : ''}</div>
       <div class="line"><div class="big num">${fmt(s.kcal)} <small>${s.kcalTarget ? '/ ' + fmt(s.kcalTarget) + ' kcal' : 'kcal'}</small></div>${kcalTag}</div>
     </div>
     ${s.kcalTarget ? `<div class="bar ${s.kcal > s.kcalTarget ? 'over' : ''}"><i style="width:${pct(s.kcal, s.kcalTarget)}%"></i></div>` : ''}
@@ -181,6 +181,29 @@ function viewHistory() {
 }
 
 // ---------------- 身體 ----------------
+// 每日建議熱量：需要性別、出生年、活動量；填好就顯示基礎代謝、每日消耗和建議攝取
+function kcalCard() {
+  const st = S.settings(), adv = S.kcalAdvice(S.today()), own = st.kcalTarget;
+  const opt = (list, cur) => list.map(([v, t]) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${t}</option>`).join('');
+  const result = adv ? `
+    <div class="bmi-num num">${fmt(adv.target)} <small style="font-size:16px;font-weight:500">kcal</small></div>
+    <div class="kv num"><span>基礎代謝 ${fmt(adv.bmr)}</span><span>每日消耗 ${fmt(adv.tdee)}</span><span>${adv.age} 歲</span></div>
+    <p class="hint">${own ? `你在設定頁自己填了 ${fmt(own)} kcal，首頁用你填的；清空就會改用這個建議值。` : '首頁「吃進的熱量」用這個當目標。想自己訂可以到設定頁填。'}</p>`
+    : '<p class="hint">填性別和出生年，就能算出每天建議吃多少熱量。</p>';
+  return `<section class="card">
+    <div class="card-head"><h2>每日建議熱量</h2>${adv ? `<span class="sub">${{ lose: '減重', keep: '維持', gain: '增重' }[st.goal] || '維持'}</span>` : ''}</div>
+    ${result}
+    <form id="kcalForm" class="stack">
+      <div class="cols">
+        <label class="field">性別<select name="sex" class="select" required><option value="">請選</option>${opt([['f', '女'], ['m', '男']], st.sex)}</select></label>
+        <label class="field">出生年（西元）<input name="birthYear" type="number" inputmode="numeric" min="1900" max="2020" placeholder="1995" value="${st.birthYear || ''}" required></label>
+      </div>
+      <label class="field">活動量<select name="activity" class="select">${opt(S.ACTIVITY, st.activity)}</select></label>
+      <label class="field">目標<select name="goal" class="select">${opt(S.GOALS, st.goal)}</select></label>
+      <button class="btn plain">${adv ? '更新' : '計算建議熱量'}</button>
+    </form>
+  </section>`;
+}
 function viewBody() {
   const b = S.bodyAt(S.today()), st = S.settings(), log = S.bodyLog();
   const v = b ? S.bmi(b.height, b.weight) : 0;
@@ -206,7 +229,8 @@ function viewBody() {
   <section class="card">
     <div class="card-head"><h2>每日建議水量</h2><span class="sub num">${b.weight} kg × ${st.mlPerKg} ml</span></div>
     <div class="bmi-num num">${fmt(Math.round(b.weight * st.mlPerKg))} <small style="font-size:16px;font-weight:500">ml</small></div>
-  </section>` : `<section class="card"><p class="empty">填身高和體重後，會算出 BMI 和每天建議喝多少水</p></section>`}
+  </section>
+  ${kcalCard()}` : `<section class="card"><p class="empty">填身高和體重後，會算出 BMI 和每天建議喝多少水</p></section>`}
   <section class="card">
     <div class="card-head"><h2>${b ? '更新身高體重' : '填寫身高體重'}</h2><span class="sub">記在今天</span></div>
     <form id="bodyForm" class="stack">
@@ -258,7 +282,7 @@ function viewSettings() {
         <label class="field">飲料糖上限 g<input name="sugarLimit" type="number" inputmode="numeric" min="1" value="${st.sugarLimit}"></label>
       </div>
       <label class="field">喝水一杯幾 ml（首頁預設帶這個數字）<input name="waterUnit" type="number" inputmode="numeric" min="1" max="5000" value="${waterUnit()}"></label>
-      <label class="field">每日熱量目標 kcal（不填就只顯示吃了多少）<input name="kcalTarget" type="number" inputmode="numeric" min="0" value="${st.kcalTarget || ''}"></label>
+      <label class="field">每日熱量目標 kcal（不填就用「身體」頁的建議熱量）<input name="kcalTarget" type="number" inputmode="numeric" min="0" value="${st.kcalTarget || ''}"></label>
       <button class="btn">儲存目標</button>
     </form>
   </section>
@@ -597,6 +621,8 @@ document.addEventListener('submit', (e) => {
     if (ok) { state.adding = null; go('home'); }
   } else if (f.id === 'bodyForm') {
     attempt(() => S.saveBody({ height: f.height.value, weight: f.weight.value }, S.today()), '已儲存');
+  } else if (f.id === 'kcalForm') {
+    attempt(() => S.saveKcalProfile({ sex: f.sex.value, birthYear: f.birthYear.value, activity: f.activity.value, goal: f.goal.value }), '已儲存');
   } else if (f.id === 'goalForm') {
     attempt(() => S.saveSettings({ mlPerKg: f.mlPerKg.value, sugarLimit: f.sugarLimit.value, kcalTarget: f.kcalTarget.value, waterUnit: f.waterUnit.value }), '目標已儲存');
   }

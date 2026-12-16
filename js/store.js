@@ -7,7 +7,7 @@ let db = load();
 function normalize(d) {
   d = d || {};
   return {
-    settings: { mlPerKg: 30, sugarLimit: 50, kcalTarget: 0, waterUnit: 400, ...(d.settings || {}) },
+    settings: { mlPerKg: 30, sugarLimit: 50, kcalTarget: 0, waterUnit: 400, sex: '', birthYear: 0, activity: 1.375, goal: 'keep', ...(d.settings || {}) },
     body: Array.isArray(d.body) ? d.body : [],     // [{date, height, weight}]，依日期排序
     foods: Array.isArray(d.foods) ? d.foods : [],  // [{id, date, meal, name, qty, kcal, note, ts}]
     drinks: Array.isArray(d.drinks) ? d.drinks : [], // [{id, date, name, ml, sugar, kcal, hydrate, ts}]
@@ -35,13 +35,36 @@ export function bodyAt(date) {
   for (const b of db.body) { if (b.date <= date) hit = b; }
   return hit || db.body[0] || null;
 }
+// 每日建議熱量：Mifflin-St Jeor 公式算基礎代謝（BMR），乘上活動量得到每日消耗（TDEE），再依目標加減。
+// 減重一天少 500、增重多 300；建議值不會低於基礎代謝，也不低於女性 1200、男性 1500。
+export const ACTIVITY = [[1.2, '幾乎不動（久坐）'], [1.375, '輕度（每週運動 1–3 天）'], [1.55, '中度（每週運動 3–5 天）'], [1.725, '高度（每週運動 6–7 天）']];
+export const GOALS = [['lose', '減重'], ['keep', '維持'], ['gain', '增重']];
+export function kcalAdvice(date) {
+  const b = bodyAt(date), st = db.settings;
+  const age = st.birthYear ? Number(date.slice(0, 4)) - st.birthYear : 0;
+  if (!b || !st.sex || !age) return null;
+  const bmr = Math.round(10 * b.weight + 6.25 * b.height - 5 * age + (st.sex === 'm' ? 5 : -161));
+  const tdee = Math.round(bmr * (Number(st.activity) || 1.375));
+  const shift = st.goal === 'lose' ? -500 : st.goal === 'gain' ? 300 : 0;
+  const floor = Math.max(bmr, st.sex === 'm' ? 1500 : 1200);
+  const target = Math.max(Math.round((tdee + shift) / 10) * 10, shift < 0 ? Math.ceil(floor / 10) * 10 : 0);
+  return { age, bmr, tdee, target };
+}
 export function targets(date) {
-  const b = bodyAt(date);
+  const b = bodyAt(date), adv = kcalAdvice(date);
   return {
     water: b ? Math.round(b.weight * db.settings.mlPerKg) : DEFAULT_WATER,
     sugar: db.settings.sugarLimit,
-    kcal: db.settings.kcalTarget
+    kcal: db.settings.kcalTarget || (adv ? adv.target : 0), // 自己填的目標優先，沒填就用建議值
+    kcalAuto: !db.settings.kcalTarget && !!adv
   };
+}
+export function saveKcalProfile(p) {
+  const y = Math.round(num(p.birthYear)), now = new Date().getFullYear();
+  if (!['f', 'm'].includes(p.sex)) throw new Error('請選性別');
+  if (!y || y < now - 110 || y > now - 10) throw new Error('出生年請填西元年，例如 1995');
+  db.settings = { ...db.settings, sex: p.sex, birthYear: y, activity: Number(p.activity) || 1.375, goal: ['lose', 'keep', 'gain'].includes(p.goal) ? p.goal : 'keep' };
+  save();
 }
 
 export function saveProfile(p, date) {
@@ -80,7 +103,7 @@ export function day(date) {
   sugar = Math.round(sugar * 10) / 10;
   return {
     date, foods, drinks,
-    summary: { kcal, kcalTarget: t.kcal, water, waterTarget: t.water, waterOk: water >= t.water,
+    summary: { kcal, kcalTarget: t.kcal, kcalAuto: t.kcalAuto, water, waterTarget: t.water, waterOk: water >= t.water,
                drinkMl, drinkKcal, drinkCount, sugar, sugarLimit: t.sugar, sugarOver: sugar > t.sugar,
                weight: b ? b.weight : 0, bmi: b ? bmi(b.height, b.weight) : 0 }
   };

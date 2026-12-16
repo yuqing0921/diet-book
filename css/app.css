@@ -109,6 +109,7 @@ button { cursor: pointer; }
 .hero-grid .v { font-size: 20px; font-weight: 700; }
 .hero-grid .v small { font-size: 12px; font-weight: 500; opacity: .78; }
 .hero-grid .sub2 { font-size: 11px; opacity: .78; }
+.kv { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); }
 .bar { height: 8px; border-radius: 99px; background: var(--hero-track); overflow: hidden; }
 .bar i { display: block; height: 100%; width: 0; border-radius: 99px; background: var(--accent-dark); transition: width .3s; }
 .bar.water i { background: var(--water); }
