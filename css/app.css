@@ -159,6 +159,17 @@ a { color: var(--accent-dark); }
 .quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .quick button { height: 44px; border: 0; border-radius: 12px; background: var(--water-soft); color: var(--water); font-weight: 700; }
 .quick button.alt { background: var(--chip); color: var(--ink); }
+.water-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
+.water-row > button { height: 44px; border: 0; border-radius: 12px; padding: 0 16px; font-weight: 700; }
+.water-row .water-go { background: var(--water); color: var(--card); }
+.water-row .alt { background: var(--chip); color: var(--ink); }
+.water-step { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; height: 44px; border-radius: 12px; background: var(--water-soft); overflow: hidden; }
+.water-step button { border: 0; background: transparent; color: var(--water); font-size: 20px; font-weight: 700; }
+.water-step label { display: flex; align-items: center; justify-content: center; gap: 2px; color: var(--water); font-weight: 700; min-width: 0; }
+.water-step input { width: 100%; min-width: 0; max-width: 64px; border: 0; background: transparent; color: var(--water); font: inherit; font-size: 17px; text-align: right; padding: 0; -moz-appearance: textfield; }
+.water-step input::-webkit-outer-spin-button, .water-step input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.water-step input:focus { outline: none; }
+.water-step:focus-within { box-shadow: 0 0 0 2px var(--water) inset; }
 
 /* ---- 按鈕與表單 ---- */
 .btn { height: 48px; border: 0; border-radius: 14px; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 16px; padding: 0 16px; width: 100%; }

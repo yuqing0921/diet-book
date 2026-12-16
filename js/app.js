@@ -126,9 +126,14 @@ function viewHome() {
   <section class="card">
     <div class="card-head"><h2>喝水</h2><span class="sub num">${pct(s.water, s.waterTarget)}%</span></div>
     <div class="cups" aria-hidden="true">${cups}</div>
-    <div class="quick">
-      <button data-act="water" data-v="250">+250</button><button data-act="water" data-v="500">+500</button>
-      <button data-act="water" data-v="700">+700</button><button class="alt" data-act="add" data-v="drink">飲料</button>
+    <div class="water-row">
+      <div class="water-step">
+        <button type="button" data-act="water-step" data-v="-50" aria-label="少 50 ml">−</button>
+        <label><input id="waterIn" type="number" inputmode="numeric" min="1" step="any" value="${waterUnit()}" aria-label="這次喝了幾 ml"><span>ml</span></label>
+        <button type="button" data-act="water-step" data-v="50" aria-label="多 50 ml">＋</button>
+      </div>
+      <button class="water-go" data-act="water">喝水</button>
+      <button class="alt" data-act="add" data-v="drink">飲料</button>
     </div>
   </section>
 
@@ -251,6 +256,7 @@ function viewSettings() {
         <label class="field">每公斤體重喝水 ml<input name="mlPerKg" type="number" inputmode="numeric" min="20" max="50" value="${st.mlPerKg}"></label>
         <label class="field">飲料糖上限 g<input name="sugarLimit" type="number" inputmode="numeric" min="1" value="${st.sugarLimit}"></label>
       </div>
+      <label class="field">喝水一杯幾 ml（首頁預設帶這個數字）<input name="waterUnit" type="number" inputmode="numeric" min="1" max="5000" value="${waterUnit()}"></label>
       <label class="field">每日熱量目標 kcal（不填就只顯示吃了多少）<input name="kcalTarget" type="number" inputmode="numeric" min="0" value="${st.kcalTarget || ''}"></label>
       <button class="btn">儲存目標</button>
     </form>
@@ -299,6 +305,7 @@ function render() {
   $('tabbar').hidden = !!state.adding; // 新增是一整頁，底部換成「儲存」按鈕
   renderTabbar();
 }
+const waterUnit = () => S.settings().waterUnit || 400; // 首頁「喝水」預設一次幾 ml，設定頁可以改
 function go(tab) { state.tab = tab; render(); window.scrollTo(0, 0); }
 
 // ---------------- 新增面板 ----------------
@@ -479,7 +486,12 @@ document.addEventListener('click', (e) => {
   if (act === 'tab') go(v);
   else if (act === 'day') { state.date = shift(state.date, Number(v)); render(); }
   else if (act === 'goto') { state.date = v; go('home'); }
-  else if (act === 'water') attempt(() => S.addDrink({ date: state.date, name: '水', ml: v, hydrate: true }), '水 +' + v + ' ml');
+  else if (act === 'water-step') { const i = $('waterIn'); i.value = Math.max(50, Math.round((Number(i.value) || 0) + Number(v))); }
+  else if (act === 'water') {
+    const ml = Math.round(Number($('waterIn') && $('waterIn').value) || 0);
+    if (ml <= 0 || ml > 5000) { toast('水量要在 1 到 5000 ml 之間'); return; }
+    attempt(() => S.addDrink({ date: state.date, name: '水', ml, hydrate: true }), '水 +' + ml + ' ml');
+  }
   else if (act === 'add') openAdd(v);
   else if (act === 'add-mode') { const a = state.adding; a.mode = v; a.qty = 1; a.base = 0; a.item = null; if (!storesFor(v).some((s) => s.name === a.store)) a.store = ''; render(); }
   else if (act === 'size') { state.adding.size = v; el.parentNode.querySelectorAll('.pill').forEach((p) => p.setAttribute('aria-pressed', String(p === el))); fillDrink(); }
@@ -585,10 +597,12 @@ document.addEventListener('submit', (e) => {
   } else if (f.id === 'bodyForm') {
     attempt(() => S.saveBody({ height: f.height.value, weight: f.weight.value }, S.today()), '已儲存');
   } else if (f.id === 'goalForm') {
-    attempt(() => S.saveSettings({ mlPerKg: f.mlPerKg.value, sugarLimit: f.sugarLimit.value, kcalTarget: f.kcalTarget.value }), '目標已儲存');
+    attempt(() => S.saveSettings({ mlPerKg: f.mlPerKg.value, sugarLimit: f.sugarLimit.value, kcalTarget: f.kcalTarget.value, waterUnit: f.waterUnit.value }), '目標已儲存');
   }
 });
-document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (state.sheet) closeSheet(); else if (state.adding) closeAdd(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.id === 'waterIn') { e.preventDefault(); e.target.blur(); document.querySelector('[data-act="water"]').click(); return; }
+  if (e.key !== 'Escape') return; if (state.sheet) closeSheet(); else if (state.adding) closeAdd(); });
 
 // ---------------- 啟動 ----------------
 S.onChange(() => { if (!state.adding) render(); });

@@ -7,7 +7,7 @@ let db = load();
 function normalize(d) {
   d = d || {};
   return {
-    settings: { mlPerKg: 30, sugarLimit: 50, kcalTarget: 0, ...(d.settings || {}) },
+    settings: { mlPerKg: 30, sugarLimit: 50, kcalTarget: 0, waterUnit: 400, ...(d.settings || {}) },
     body: Array.isArray(d.body) ? d.body : [],     // [{date, height, weight}]，依日期排序
     foods: Array.isArray(d.foods) ? d.foods : [],  // [{id, date, meal, name, qty, kcal, note, ts}]
     drinks: Array.isArray(d.drinks) ? d.drinks : [], // [{id, date, name, ml, sugar, kcal, hydrate, ts}]
@@ -47,7 +47,7 @@ export function targets(date) {
 export function saveProfile(p, date) {
   const h = num(p.height), w = num(p.weight);
   if (!h || !w) throw new Error('請填身高和體重');
-  db.settings = { mlPerKg: num(p.mlPerKg) || 30, sugarLimit: num(p.sugarLimit) || 50, kcalTarget: num(p.kcalTarget) };
+  db.settings = { ...db.settings, mlPerKg: num(p.mlPerKg) || 30, sugarLimit: num(p.sugarLimit) || 50, kcalTarget: num(p.kcalTarget) };
   db.body = db.body.filter((b) => b.date !== date).concat({ date, height: h, weight: w }).sort((a, b) => (a.date < b.date ? -1 : 1));
   save();
 }
@@ -104,7 +104,8 @@ export function saveBody(p, date) {
 }
 export function removeBody(date) { db.body = db.body.filter((b) => b.date !== date); save(); }
 export function saveSettings(p) {
-  db.settings = { mlPerKg: num(p.mlPerKg) || 30, sugarLimit: num(p.sugarLimit) || 50, kcalTarget: Math.round(num(p.kcalTarget)) };
+  db.settings = { ...db.settings, mlPerKg: num(p.mlPerKg) || 30, sugarLimit: num(p.sugarLimit) || 50, kcalTarget: Math.round(num(p.kcalTarget)),
+    waterUnit: Math.round(num(p.waterUnit)) || db.settings.waterUnit || 400 };
   save();
 }
 export const find = (kind, id) => (kind === 'food' ? db.foods : db.drinks).find((x) => x.id === id) || null;

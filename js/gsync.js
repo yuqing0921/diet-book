@@ -145,7 +145,7 @@ function buildTables() {
     body: [HEAD_BODY, ...db.body.map((b) => { const v = S.bmi(b.height, b.weight); return [b.date, b.height, b.weight, v, S.bmiStatus(v), Math.round(b.weight * db.settings.mlPerKg)]; })],
     settings: [
       ['最後同步時間戳', now], ['最後同步裝置', st.deviceId], ['最後同步時間', new Date(now).toLocaleString('zh-TW')],
-      ['每公斤喝水ml', db.settings.mlPerKg], ['飲料糖上限g', db.settings.sugarLimit], ['每日熱量目標kcal', db.settings.kcalTarget || ''],
+      ['每公斤喝水ml', db.settings.mlPerKg], ['飲料糖上限g', db.settings.sugarLimit], ['每日熱量目標kcal', db.settings.kcalTarget || ''], ['每杯水ml', db.settings.waterUnit || 400],
       ['App 版本', APP_VERSION]
     ]
   };
@@ -194,7 +194,7 @@ async function pull() {
   const ts = (v) => Date.parse(v) || 0;
   S.replaceAll({
     custom: S.snapshot().custom, // 自己記的店家品項只存在手機上，還原時保留
-    settings: { mlPerKg: Number(meta.map['每公斤喝水ml']) || 30, sugarLimit: Number(meta.map['飲料糖上限g']) || 50, kcalTarget: Number(meta.map['每日熱量目標kcal']) || 0 },
+    settings: { mlPerKg: Number(meta.map['每公斤喝水ml']) || 30, sugarLimit: Number(meta.map['飲料糖上限g']) || 50, kcalTarget: Number(meta.map['每日熱量目標kcal']) || 0, waterUnit: Number(meta.map['每杯水ml']) || 400 },
     body: body.filter((r) => r[0] && r[2]).map((r) => ({ date: str(r[0]).slice(0, 10), height: Number(r[1]) || 0, weight: Number(r[2]) || 0 })),
     foods: foods.filter((r) => r[0] && r[2]).map((r, i) => ({ date: str(r[0]).slice(0, 10), meal: str(r[1]), name: str(r[2]), qty: Number(r[3]) || 1, kcal: Number(r[4]) || 0, note: str(r[5]), id: str(r[6]) || 'f' + i, ts: ts(r[7]) })),
     drinks: drinks.filter((r) => r[0] && r[2]).map((r, i) => ({ date: str(r[0]).slice(0, 10), name: str(r[1]), ml: Number(r[2]) || 0, sugar: Number(r[3]) || 0, kcal: Number(r[4]) || 0, hydrate: r[5] === '是', id: str(r[6]) || 'd' + i, ts: ts(r[7]) }))
