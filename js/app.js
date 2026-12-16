@@ -95,8 +95,8 @@ function viewHome() {
   const other = d.foods.filter((f) => !MEALS.includes(f.meal));
   const drinks = d.drinks.length ? `<div class="section-title"><span>喝的</span><span class="num">${fmt(d.drinks.reduce((a, x) => a + x.ml, 0))} ml</span></div>
     <section class="card flush">${d.drinks.map((x) => row('drink', x, `
-        <span class="dot ${x.sugar > 0 ? 'over' : 'water'}">${x.sugar > 0 ? '糖' : '水'}</span>
-        <span class="t">${esc(x.name)}<small>${[x.sugar ? '糖 ' + x.sugar + ' g' : '', x.kcal ? x.kcal + ' kcal' : '', x.hydrate ? '計入水分' : ''].filter(Boolean).join('・') || '不計入水分'}</small></span>
+        <span class="dot ${x.hydrate ? 'water' : x.sugar > 0 ? 'over' : ''}">${x.hydrate ? '水' : x.sugar > 0 ? '糖' : '飲'}</span>
+        <span class="t">${esc(x.name)}<small>${[x.sugar ? '糖 ' + x.sugar + ' g' : '', x.kcal ? x.kcal + ' kcal' : '', x.hydrate ? '計入水分' : '飲料'].filter(Boolean).join('・')}</small></span>
         <span class="n num">${fmt(x.ml)} <small>ml</small></span>`)).join('')}</section>` : '';
 
   return `
@@ -117,9 +117,10 @@ function viewHome() {
       <div><div class="k"><span>水分</span><span class="tag">${s.waterOk ? '達標' : '還差 ' + fmt(s.waterTarget - s.water)}</span></div>
         <div class="v num">${fmt(s.water)} <small>/ ${fmt(s.waterTarget)} ml</small></div>
         <div class="bar water"><i style="width:${pct(s.water, s.waterTarget)}%"></i></div></div>
-      <div><div class="k"><span>飲料的糖</span><span class="tag ${s.sugarOver ? 'over' : ''}">${s.sugarOver ? '超標 ' + round1(s.sugar - s.sugarLimit) : '正常'}</span></div>
-        <div class="v num">${s.sugar} <small>/ ${s.sugarLimit} g</small></div>
-        <div class="bar ${s.sugarOver ? 'over' : ''}"><i style="width:${pct(s.sugar, s.sugarLimit)}%"></i></div></div>
+      <div><div class="k"><span>飲料</span><span class="tag ${s.sugarOver ? 'over' : ''}">${s.sugarOver ? '糖超標 ' + round1(s.sugar - s.sugarLimit) : s.drinkCount ? '糖正常' : '還沒喝'}</span></div>
+        <div class="v num">${s.drinkCount} <small>杯・${fmt(s.drinkMl)} ml</small></div>
+        <div class="bar ${s.sugarOver ? 'over' : ''}"><i style="width:${pct(s.sugar, s.sugarLimit)}%"></i></div>
+        <div class="sub2 num">糖 ${s.sugar} / ${s.sugarLimit} g・${fmt(s.drinkKcal)} kcal</div></div>
     </div>
   </section>
 
@@ -398,7 +399,7 @@ function viewAdd() {
         <label class="field">糖 g<input name="sugar" type="number" inputmode="decimal" min="0" step="0.1"></label>
         <label class="field">熱量 kcal<input name="kcal" type="number" inputmode="numeric" min="0"></label>
       </div>
-      <label class="switch">算進當天的水分（水、無糖茶、氣泡水）<input type="checkbox" name="hydrate"></label>`}
+      <label class="switch">算進水分（只有白開水才勾，其他都算飲料）<input type="checkbox" name="hydrate"></label>`}
     </section>
     <div class="addbar"><button class="btn">儲存</button></div>
   </form>`;
@@ -409,7 +410,7 @@ function sheetItem() {
   if (!x) return '<p class="empty">找不到這筆紀錄</p>';
   const rows = kind === 'food'
     ? [['餐別', x.meal], ['份數', x.qty], ['熱量', fmt(x.kcal) + ' kcal'], ['備註', x.note || '—']]
-    : [['容量', fmt(x.ml) + ' ml'], ['糖', x.sugar + ' g'], ['熱量', fmt(x.kcal) + ' kcal'], ['計入水分', x.hydrate ? '是' : '否']];
+    : [['容量', fmt(x.ml) + ' ml'], ['糖', x.sugar + ' g'], ['熱量', fmt(x.kcal) + ' kcal'], ['算成', x.hydrate ? '水分' : '飲料']];
   return `<h2>${esc(x.name)}</h2>
     <div>${rows.map(([k, v]) => `<div class="list-item" style="min-height:44px"><span class="t">${k}</span><span class="n num">${esc(v)}</span></div>`).join('')}</div>
     <button class="btn" data-act="edit" data-kind="${kind}" data-id="${esc(id)}">修改</button><button class="btn risky" data-act="delete">刪除這筆</button><button class="btn plain" data-act="close-sheet">關閉</button>`;
@@ -460,8 +461,8 @@ function fillDrink() {
   const sugar = it.adjustable ? Math.round(z.sugar * a.sweet) : z.sugar;
   const kcal = Math.max(0, Math.round(z.kcal - (z.sugar - sugar) * 4));
   f.ml.value = z.ml; f.sugar.value = sugar; f.kcal.value = kcal;
-  // 無糖的純茶、水預設算進水分；有糖、有奶、有料或酒類不算，可以自己勾
-  f.hydrate.checked = sugar === 0 && kcal <= 15 && !/啤酒|鮮乳|拿鐵|豆漿/.test(f.name.value);
+  // 只有水算進水分，其他（茶、豆漿、鮮乳⋯）都算飲料；需要的話可以自己勾
+  f.hydrate.checked = /^(白開)?水$/.test(f.name.value.trim());
 }
 
 // ---------------- Google 同步的按鈕 ----------------

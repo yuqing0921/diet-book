@@ -74,14 +74,14 @@ export function day(date) {
   const foods = db.foods.filter((x) => x.date === date);
   const drinks = db.drinks.filter((x) => x.date === date);
   const t = targets(date), b = bodyAt(date);
-  let kcal = 0, water = 0, drinkMl = 0, sugar = 0;
+  let kcal = 0, water = 0, drinkMl = 0, drinkKcal = 0, drinkCount = 0, sugar = 0;
   foods.forEach((f) => { kcal += f.kcal; });
-  drinks.forEach((d) => { kcal += d.kcal; sugar += d.sugar; if (d.hydrate) water += d.ml; if (d.name !== '水') drinkMl += d.ml; });
+  drinks.forEach((d) => { kcal += d.kcal; sugar += d.sugar; if (d.hydrate) water += d.ml; else { drinkMl += d.ml; drinkKcal += d.kcal; drinkCount += 1; } }); // 水以外都算飲料
   sugar = Math.round(sugar * 10) / 10;
   return {
     date, foods, drinks,
     summary: { kcal, kcalTarget: t.kcal, water, waterTarget: t.water, waterOk: water >= t.water,
-               drinkMl, sugar, sugarLimit: t.sugar, sugarOver: sugar > t.sugar,
+               drinkMl, drinkKcal, drinkCount, sugar, sugarLimit: t.sugar, sugarOver: sugar > t.sugar,
                weight: b ? b.weight : 0, bmi: b ? bmi(b.height, b.weight) : 0 }
   };
 }
