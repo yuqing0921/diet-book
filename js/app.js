@@ -395,22 +395,18 @@ function viewAdd() {
         <option value="">不指定，直接輸入</option>
         ${storesFor(a.mode).map((s) => `<option value="${esc(s.name)}" ${a.store === s.name ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
       </select></label>
-      ${a.store ? `<label class="field">${esc(a.store)}的商品<select id="productSel" class="select">
-        <option value="">選擇商品，或在下面自己輸入</option>
-        ${Object.keys(itemsNow()).map((n) => `<option value="${esc(n)}">${esc(n)}　${itemHint(itemsNow()[n], food)}</option>`).join('')}
-      </select></label>` : ''}
-      <div id="sizeBox" hidden></div>
-      <div id="sweetBox" hidden><div class="field">甜度</div><div class="pills">${SWEETNESS.map(([t, f]) => `<button type="button" class="pill" data-act="sweet" data-v="${f}" aria-pressed="${a.sweet === f}">${t}</button>`).join('')}</div></div>
     </section>
     ${food ? `<section class="card"><div class="card-head"><h2>哪一餐</h2></div>
       <div class="pills">${MEALS.map((m) => `<button type="button" class="pill" data-act="meal" data-v="${m}" aria-pressed="${a.meal === m}">${m}</button>`).join('')}</div></section>` : ''}
     <section class="card">
-      <label class="field" for="addName">${food ? '吃了什麼' : '喝了什麼'}</label>
+      <label class="field" for="addName">${a.store ? esc(a.store) + '的商品（打字篩選，或自己輸入）' : food ? '吃了什麼' : '喝了什麼'}</label>
       <div class="combo-in">
-        <input name="name" id="addName" role="combobox" aria-expanded="false" aria-controls="presetList" aria-autocomplete="list" placeholder="${food ? '例：雞腿便當' : '例：珍珠奶茶 半糖'}" required>
+        <input name="name" id="addName" role="combobox" aria-expanded="false" aria-controls="presetList" aria-autocomplete="list" placeholder="${a.store ? '打幾個字找商品' : food ? '例：雞腿便當' : '例：珍珠奶茶 半糖'}" required>
         <button type="button" class="combo-btn" data-act="toggle-list" aria-label="從清單選">${ic('down')}</button>
       </div>
       <div class="droplist" id="presetList" role="listbox" hidden></div>
+      <div id="sizeBox" hidden></div>
+      <div id="sweetBox" hidden><div class="field">甜度</div><div class="pills">${SWEETNESS.map(([t, f]) => `<button type="button" class="pill" data-act="sweet" data-v="${f}" aria-pressed="${a.sweet === f}">${t}</button>`).join('')}</div></div>
     </section>
     <section class="card">
     ${food ? `<div class="cols">
@@ -610,6 +606,10 @@ document.addEventListener('input', (e) => {
   }
   if (e.target.name === 'sugar' && Number(e.target.value) > 0) $('addForm').hydrate.checked = false;
   if (e.target.id === 'qtyIn' && state.adding) { const a = state.adding; a.qty = Number(e.target.value) > 0 ? Number(e.target.value) : 1; if (a.base) $('addForm').kcal.value = Math.round(a.base * a.qty); }
+});
+// 選了店家：點進商品欄就先列出整份清單，再打字縮小範圍
+document.addEventListener('focusin', (e) => {
+  if (e.target.id === 'addName' && state.adding && state.adding.store && !e.target.value.trim()) showList('', true);
 });
 document.addEventListener('change', (e) => {
   if (e.target.id === 'datePick' && e.target.value) { state.date = e.target.value; render(); }
