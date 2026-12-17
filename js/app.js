@@ -384,13 +384,13 @@ function viewAdd() {
   return `
   <div class="topbar">
     <button class="icon-btn" data-act="close-add" aria-label="返回">${ic('prev')}</button>
-    <div class="datebtn"><div class="d">${a.edit ? '修改紀錄' : '新增紀錄'}</div><div class="s">${a.edit ? '日期也可以改' : dateLabel(state.date) + '・' + dateNote(state.date)}</div></div>
+    <div class="datebtn"><div class="d">${a.edit ? '修改紀錄' : '新增紀錄'}</div><div class="s">${dateLabel(a.date)}・${dateNote(a.date)}</div></div>
     <span style="width:40px"></span>
   </div>
-  ${a.edit ? '' : `<div class="seg"><button data-act="add-mode" data-v="food" aria-pressed="${food}">飲食</button><button data-act="add-mode" data-v="drink" aria-pressed="${!food}">飲料 / 水</button></div>`}
+  <div class="seg"><button data-act="add-mode" data-v="food" aria-pressed="${food}">飲食</button><button data-act="add-mode" data-v="drink" aria-pressed="${!food}">飲料 / 水</button></div>
   <form id="addForm" class="addform" autocomplete="off">
-    ${a.edit ? `<section class="card"><label class="field">日期<input name="date" type="date" value="${esc(a.edit.date)}" max="2099-12-31" required></label></section>` : ''}
-    <section class="card" ${a.edit ? 'hidden' : ''}>
+    <section class="card"><label class="field">日期<input name="date" id="addDate" type="date" value="${esc(a.date)}" max="2099-12-31" required></label></section>
+    <section class="card">
       <label class="field">店家（可不選）<select id="storeSel" class="select">
         <option value="">不指定，直接輸入</option>
         ${storesFor(a.mode).map((s) => `<option value="${esc(s.name)}" ${a.store === s.name ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
@@ -447,19 +447,43 @@ function renderSheet() {
     <div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${sheetItem()}</div></div>`;
   document.body.style.overflow = 'hidden';
 }
-function openAdd(mode) { state.adding = { mode, meal: defaultMeal(), qty: 1, base: 0, store: '', sweet: 1, size: '', item: null }; render(); window.scrollTo(0, 0); }
+function openAdd(mode) { state.adding = { mode, date: state.date, meal: defaultMeal(), qty: 1, base: 0, store: '', sweet: 1, size: '', item: null }; render(); window.scrollTo(0, 0); }
 function closeAdd() { state.adding = null; render(); }
 // 修改：用同一頁，把原本的內容填進去
 function openEdit(kind, id) {
   const x = S.find(kind, id); if (!x) return;
   const food = kind === 'food';
   state.sheet = null; renderSheet();
-  state.adding = { mode: food ? 'food' : 'drink', meal: x.meal || defaultMeal(), qty: food ? x.qty || 1 : 1, base: food ? x.kcal / (x.qty || 1) : 0, store: '', sweet: 1, item: null, edit: { kind, id, date: x.date } };
+  const mode = food ? 'food' : 'drink';
+  // 品名是「店家 品項 杯型 甜度」拼起來的：拆回去，畫面才會跟新增時選的一樣
+  let name = x.name, store = '', size = '', sweet = 1;
+  const st = storesFor(mode).find((s) => name.startsWith(s.name + ' '));
+  if (st) { store = st.name; name = name.slice(st.name.length + 1); }
+  state.adding = { mode, date: x.date, meal: x.meal || defaultMeal(), qty: food ? x.qty || 1 : 1, base: food ? x.kcal / (x.qty || 1) : 0, store, sweet: 1, size: '', item: null, edit: { kind, id, date: x.date } };
+  const items = itemsNow();
+  let item = items[name] || null;
+  if (!item && !food) {
+    let rest = name;
+    const sw = SWEETNESS.find(([t]) => rest.endsWith(' ' + t));
+    if (sw) { rest = rest.slice(0, -sw[0].length - 1); sweet = sw[1]; }
+    const m = rest.match(/^(.*) ([ML])$/);
+    if (m && items[m[1]]) { rest = m[1]; size = m[2]; }
+    if (items[rest]) { item = items[rest]; name = rest; } else { sweet = 1; size = ''; }
+  }
+  const a = state.adding; a.item = item; a.sweet = sweet; a.size = item && !food ? pickSize(item, size).label : '';
   render(); window.scrollTo(0, 0);
   const f = $('addForm');
-  f.name.value = x.name; f.kcal.value = x.kcal || '';
+  f.name.value = name; f.kcal.value = x.kcal || '';
   if (food) f.note.value = x.note || '';
   else { f.ml.value = x.ml; f.sugar.value = x.sugar || ''; f.hydrate.checked = !!x.hydrate; }
+  if (item) { // 把商品、杯型、甜度的選單擺回原本的樣子，數字維持這筆紀錄存的
+    const sel = $('productSel'); if (sel) sel.value = name;
+    if (!food) {
+      const multi = item.sizes.length > 1, sizeBox = $('sizeBox');
+      $('sweetBox').hidden = !item.adjustable; sizeBox.hidden = !multi;
+      if (multi) sizeBox.innerHTML = `<div class="field">杯型</div><div class="pills">${item.sizes.map((z) => `<button type="button" class="pill" data-act="size" data-v="${z.label}" aria-pressed="${z.label === a.size}">${z.label}　${z.ml} ml</button>`).join('')}</div>`;
+    }
+  }
 }
 function closeSheet() { state.sheet = null; renderSheet(); }
 
@@ -589,6 +613,7 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', (e) => {
   if (e.target.id === 'datePick' && e.target.value) { state.date = e.target.value; render(); }
+  else if (e.target.id === 'addDate' && e.target.value && state.adding) state.adding.date = e.target.value; // 記著，換店家重畫時才不會跳回去
   else if (e.target.id === 'storeSel') { const a = state.adding; a.store = e.target.value; a.item = null; a.base = 0; a.qty = 1; render(); } // 換店家：重畫出第二層
   else if (e.target.id === 'productSel' && e.target.value) applyPreset(e.target.value);
 });
@@ -598,14 +623,7 @@ document.addEventListener('submit', (e) => {
   const f = e.target;
   if (f.id === 'addForm') {
     const a = state.adding, typed = f.name.value.trim();
-    if (a.edit) {
-      const date = f.date.value || a.edit.date, moved = date !== a.edit.date;
-      const done = attempt(() => S.update(a.edit.kind, a.edit.id, a.mode === 'food'
-        ? { date, meal: a.meal, name: typed, qty: a.qty, kcal: f.kcal.value, note: f.note.value }
-        : { date, name: typed, ml: f.ml.value, sugar: f.sugar.value, kcal: f.kcal.value, hydrate: f.hydrate.checked }), moved ? '已更新，移到 ' + dateLabel(date) : '已更新');
-      if (done) { state.adding = null; if (moved) state.date = date; go('home'); } // 改了日期就跳到那一天，才看得到這筆
-      return;
-    }
+    const date = f.date.value || a.date, moved = date !== state.date;
     const sizeTag = a.item && a.item.sizes && a.item.sizes.length > 1 ? ' ' + a.size : '';
     const sweetTag = a.item && a.item.adjustable ? ' ' + SWEETNESS.find((x) => x[1] === a.sweet)[0] : '';
     const name = (a.store && !typed.startsWith(a.store) ? a.store + ' ' : '') + typed + sizeTag + sweetTag;
@@ -615,10 +633,16 @@ document.addEventListener('submit', (e) => {
         ? { store: a.store, kind: 'food', name: typed, kcal: Math.round(Number(f.kcal.value) / (a.qty || 1)) || 0 }
         : { store: a.store, kind: 'drink', name: typed, ml: Number(f.ml.value) || 0, sugar: Number(f.sugar.value) || 0, kcal: Number(f.kcal.value) || 0 });
     }
-    const ok = a.mode === 'food'
-      ? attempt(() => S.addFood({ date: state.date, meal: a.meal, name, qty: a.qty, kcal: f.kcal.value, note: f.note.value }), '已儲存')
-      : attempt(() => S.addDrink({ date: state.date, name, ml: f.ml.value, sugar: f.sugar.value, kcal: f.kcal.value, hydrate: f.hydrate.checked }), '已儲存');
-    if (ok) { state.adding = null; go('home'); }
+    const rec = a.mode === 'food'
+      ? { date, meal: a.meal, name, qty: a.qty, kcal: f.kcal.value, note: f.note.value }
+      : { date, name, ml: f.ml.value, sugar: f.sugar.value, kcal: f.kcal.value, hydrate: f.hydrate.checked };
+    const msg = (a.edit ? '已更新' : '已儲存') + (moved ? '，在 ' + dateLabel(date) : '');
+    const ok = attempt(() => {
+      if (a.edit && a.edit.kind === a.mode) { S.update(a.edit.kind, a.edit.id, rec); return; }
+      if (a.mode === 'food') S.addFood(rec); else S.addDrink(rec);
+      if (a.edit) S.remove(a.edit.kind, a.edit.id); // 修改時把飲食改成飲料（或反過來）：新的存好才刪舊的
+    }, msg);
+    if (ok) { state.adding = null; if (moved) state.date = date; go('home'); } // 日期不是原本那天就跳過去，才看得到這筆
   } else if (f.id === 'bodyForm') {
     attempt(() => S.saveBody({ height: f.height.value, weight: f.weight.value }, S.today()), '已儲存');
   } else if (f.id === 'kcalForm') {
